@@ -1,27 +1,42 @@
 # AppSec Knowledge Graph / Security Posture Mapper
 
-[![CI](https://github.com/lucashgrifoni/AppSec-Knowledge-Graph-Security-Posture-Mapper/actions/workflows/ci.yml/badge.svg)](https://github.com/lucashgrifoni/AppSec-Knowledge-Graph-Security-Posture-Mapper/actions/workflows/ci.yml)
+[![CI](https://github.com/lucashgrifoni/AppSec-Knowledge-Graph-Security-Posture-Mapper/actions/workflows/ci.yml/badge.svg)](https://github.com/lucashgrifoni/AppSec-Knowledge-Graph-Security-Posture-Mapper/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A CLI-first MVP that ingests local AppSec / DevSecOps artifacts (catalog YAML, SARIF, CycloneDX, pipelines, controls, releases), normalizes them into a typed domain model, builds a risk graph in memory, runs pre-packaged queries, calculates an explainable posture score per application, and exports reports in Markdown, JSON and CSV.
+> CLI-first **ASPM** (Application Security Posture Management) that ingests catalog, SBOM, SARIF, native scanner output and VEX into a deterministic knowledge graph with provenance on every node and edge; calculates an explainable posture score per application using CVSS, EPSS, KEV and VEX; and ships gates, diffs and badges so CI pipelines can act on the result.
 
-> Status: **MVP** - 45+ tests green, ruff clean, fully reproducible from the shipped demo workspace.
+> **Version 0.3.0** (May 2026). See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md). 187 tests green; coverage gate 80%.
 
----
+## What `appsec-kg` does
 
-## Why
+**Ingest** (offline; nothing reaches the network):
+- Catalog YAML (applications, owners, repositories, services, pipelines, controls, policies, exceptions, releases).
+- SARIF 2.1.0.
+- CycloneDX 1.4 - 1.6.
+- SPDX 2.3 - 3.0.
+- OSV (osv.dev export).
+- CycloneDX VEX 1.5 and OpenVEX 0.x.
+- Trivy JSON, Grype JSON, gitleaks JSON, GitHub Dependabot alerts JSON.
 
-Security programs accumulate data across many tools - code scanning (SARIF), SBOM (CycloneDX), pipelines, ownership catalogs, controls, exceptions and release evidence. Each system has a partial view. This project stitches those views into one **knowledge graph**, so you can answer questions like:
+**Enrich** (offline snapshots; user supplies the file):
+- EPSS v4 (FIRST.org daily snapshot).
+- CISA KEV catalog.
+- OpenCRE crosswalk (ASVS / NIST 800-53 / ISO 27001 / OWASP frameworks).
 
-- Which repositories have no owner?
-- Which internet-facing applications depend on a known-critical component?
-- Which pipelines are shipping to production without an SBOM?
-- Which critical findings have no compensating control?
-- Which applications ship without a threat model?
-- Where are exceptions expiring?
+**Domain model**: 24 entity kinds including supply-chain primitives (`Sbom`, `Image`, `Layer`, `Registry`, `Attestation`, `Advisory`, `Exploit`) and VEX statements. Every entity carries Pydantic `extra="forbid"` plus required provenance.
 
-...and then it gives each application an **explainable posture score** you can defend in a review.
+**Queries**: 22 pre-packaged queries (10 from 0.1.0, 3 from 0.2.0, 9 new in 0.3.0) over the graph with 4 output formats (`table`, `json`, `markdown`, `csv`). Third-party queries can register via Python `entry_points`.
 
-## Install (editable, for development)
+**Scoring**: 0-100 explainable score per application; 12 `SCR-*` penalty/bonus rules including `SCR-EPSS`, `SCR-KEV`, `SCR-BONUS-VEX`. Every factor has a `rule_id` and evidence so the result is defensible in a review.
+
+**Outputs**: Markdown posture report, self-contained HTML report (sortable tables, no external assets), CSV bundle, JSON, SVG posture badge.
+
+**DevSecOps integration**:
+- `appsec-kg diff <base> <head>` - regression detection between runs.
+- `appsec-kg gate --policy gate.yaml` - CI gate with SARIF output for `github/codeql-action/upload-sarif`.
+- `appsec-kg explain <entity_id>` - drill-down over an entity with every score factor and edge.
+- `appsec-kg badge` - SVG badge embeddable in any README.
+
+## Install
 
 ```bash
 python -m venv .venv
@@ -39,107 +54,124 @@ python -m pip install -e ".[dev]"
 ```bash
 appsec-kg --help
 appsec-kg version
+# appsec-kg 0.3.0
 
 # Validate the shipped example workspace
 appsec-kg validate ./examples/demo-workspace
 
-# Ingest into a graph
-appsec-kg ingest ./examples/demo-workspace --out ./build/graph.json
+# Ingest with full enrichment (offline snapshots ship under tests/fixtures/)
+appsec-kg ingest ./examples/demo-workspace \
+  --epss-feed tests/fixtures/epss_demo.csv \
+  --kev-feed  tests/fixtures/kev_demo.json \
+  --opencre-cache tests/fixtures/opencre_demo.json \
+  --out ./build/graph.json
 
-# Run a query (try `appsec-kg list-queries` for the catalog)
-appsec-kg query ./build/graph.json repositories-without-owner --format table
-appsec-kg query ./build/graph.json internet-facing-critical-dependencies --format markdown
+# List queries (22 available)
+appsec-kg list-queries
 
-# Explainable posture score
-appsec-kg score ./build/graph.json --by application --format markdown --out ./reports/posture-score.md
+# Run a query
+appsec-kg query ./build/graph.json kev-exposed-applications --format markdown
+appsec-kg query ./build/graph.json top-blast-radius-dependencies --format json | jq
 
-# Full report
-appsec-kg report ./build/graph.json --format markdown --out ./reports/security-posture-report.md
+# Explainable posture score per application
+appsec-kg score ./build/graph.json --format markdown --out ./reports/scores.md
+
+# Full posture report
+appsec-kg report ./build/graph.json --format markdown --out ./reports/report.md
+appsec-kg report ./build/graph.json --format html     --out ./reports/report.html
 
 # CSV bundle (entities + queries + scores)
 appsec-kg export ./build/graph.json --format csv --out ./reports/csv
+
+# Drill down on one entity (every fact + score factor)
+appsec-kg explain ./build/graph.json app:payments-api
+
+# Posture badge (embeddable SVG)
+appsec-kg badge ./build/graph.json --out ./reports/badge.svg
+
+# DevSecOps gate (exit 1 on violation; optional SARIF for GitHub Security tab)
+appsec-kg gate ./build/graph.json \
+  --policy ./examples/gate.demo.yaml \
+  --sarif-out ./reports/gate.sarif
+
+# Diff between two runs (regression detection)
+appsec-kg ingest ./examples/demo-workspace --out ./build/graph.new.json
+appsec-kg diff ./build/graph.json ./build/graph.new.json \
+  --format markdown --fail-on regressions
 ```
 
-## Example output (from the shipped demo)
+## Example output
 
-`appsec-kg score ./build/graph.json --by application`:
+`appsec-kg score ./build/graph.json`:
 
 ```
 +---------------+-------------+-----------------+-------+-------+
 | Application   | Criticality | Exposure        | Score | Grade |
 +---------------+-------------+-----------------+-------+-------+
-| Marketing Site| medium      | internet_facing |    78 | B     |
+| Marketing Site| medium      | internet_facing |    80 | B     |
 | Admin Portal  | high        | internal        |    63 | C     |
-| Payments API  | high        | internet_facing |    63 | C     |
+| Payments API  | high        | internet_facing |    58 | D     |
 +---------------+-------------+-----------------+-------+-------+
 ```
 
-`appsec-kg query ./build/graph.json internet-facing-critical-dependencies`:
+The score is **explainable**: `appsec-kg explain app:payments-api` lists every `SCR-001`, `SCR-EPSS`, `SCR-KEV`, `SCR-BONUS-VEX` factor with the evidence path, the rule id, and the entity it points at.
 
-```
-+-----------------+----------------+----------------+---------+----------------+
-| application_id  | repository_id  | dependency     | version | vulnerability  |
-+-----------------+----------------+----------------+---------+----------------+
-| app:marketing-..| repo:marketin..| lodash-compat  | 4.17.15 | CVE-2022-98765 |
-| app:payments-api| repo:payments..| log4j-compat   | 2.14.1  | CVE-2021-44999 |
-| app:payments-api| repo:payments..| lodash-compat  | 4.17.15 | CVE-2022-98765 |
-+-----------------+----------------+----------------+---------+----------------+
+## Posture badge
+
+`appsec-kg badge ./build/graph.json --out ./reports/badge.svg`:
+
+```markdown
+![posture](./reports/badge.svg)
 ```
 
-## What the MVP does (and does not)
+The badge reports the **worst** grade across all applications - the conservative choice a release gate would make.
 
-**Does**
-- Reads local files only (no network calls, no tokens).
-- Normalizes catalog, SARIF, CycloneDX, pipelines, controls, releases into one domain model.
-- Builds a deterministic graph with provenance on every node and edge.
-- Ships a query catalog (10 queries out-of-the-box) with four output formats.
-- Calculates an explainable posture score per application (rules documented in `docs/SCORING_MODEL.md`).
-- Produces a Markdown posture report plus JSON / CSV exports.
+## Documentation
 
-**Does not (yet)**
-- No UI, no web service, no auth, no multi-tenant SaaS.
-- No Neo4j in the MVP (NetworkX is the default; Neo4j is P1 on the roadmap).
-- No real production data - the demo workspace is fully synthetic.
+- [`docs/CLI_USAGE.md`](docs/CLI_USAGE.md) - every command, every flag, every exit code.
+- [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) - 24 entities, 29 relationship types, enums, provenance, Mermaid diagram.
+- [`docs/SCORING_MODEL.md`](docs/SCORING_MODEL.md) - rule table (`SCR-001` ... `SCR-BONUS-VEX`), VEX suppression, capped penalties.
+- [`docs/QUERY_CATALOG.md`](docs/QUERY_CATALOG.md) - 22 queries grouped by release.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - layering, ingest pipeline, enrichment overlay, plugin discovery, observability.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) - shipped releases (0.1.0 / 0.2.0 / 0.3.0) and planned (0.4.0, 1.0.0-rc, 1.x).
+- [`docs/UI_REQUIREMENTS.md`](docs/UI_REQUIREMENTS.md) - shape a future UI needs from `graph.json`.
+
+Published JSON Schemas (Draft 2020-12) live under [`schemas/`](schemas/) and are regenerated from the Pydantic models via `python scripts/generate_schemas.py`.
 
 ## Project layout
 
 ```text
 src/appsec_kg/
-  domain/           # entities, enums, relationships, scoring rules, query definitions
-  application/      # use cases: ingest, graph, query, score, report, scoring
+  domain/           # entities, enums, relationships, scoring, query catalog, gate policy, config
+  application/      # use cases: ingest, graph, query, score, report, diff, gate, explain, integrity
   infrastructure/   # parsers, exporters, graph adapters
   presentation/     # Typer CLI
+  errors.py         # AppSecKgError hierarchy
+  observability/    # structlog setup, run_id contextvars
+  plugins.py        # entry_points discovery for third-party extensions
 tests/
-  unit/
-  integration/
+  unit/             # parsers, scoring helpers, fingerprint, errors, OSV/EPSS/KEV/SPDX/scanner
+  integration/      # demo-workspace end-to-end, diff/gate/explain, snapshots, JSON Schemas
+  fixtures/golden/  # snapshot baselines (Markdown report, CSV bundle, scores)
 examples/
   demo-workspace/   # synthetic but realistic AppSec data
-docs/
-  ARCHITECTURE.md
-  DATA_MODEL.md
-  CLI_USAGE.md
-  QUERY_CATALOG.md
-  SCORING_MODEL.md
-  ROADMAP.md
-  UI_REQUIREMENTS.md
+  gate.demo.yaml    # example CI gate policy
+schemas/            # auto-generated JSON Schemas (Draft 2020-12)
+scripts/
+  generate_schemas.py
+docs/               # see above
+melhorias/          # planning artefacts (war room before each release)
 ```
-
-## Documentation
-
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - layering, invariants, extension points.
-- [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) - entities, relationships, enums, provenance.
-- [`docs/CLI_USAGE.md`](docs/CLI_USAGE.md) - every command, every flag.
-- [`docs/QUERY_CATALOG.md`](docs/QUERY_CATALOG.md) - the ten shipped queries.
-- [`docs/SCORING_MODEL.md`](docs/SCORING_MODEL.md) - the scoring rules and grade thresholds.
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) - P0 (shipped), P1, P2.
-- [`docs/UI_REQUIREMENTS.md`](docs/UI_REQUIREMENTS.md) - what a future UI will need.
 
 ## Development
 
 ```bash
 python -m pytest
+python -m pytest --cov=appsec_kg --cov-fail-under=80
 python -m ruff check .
 python -m ruff format --check .
+python scripts/generate_schemas.py   # regenerate JSON Schemas after domain changes
+pre-commit install                   # optional: hooks for ruff, gitleaks, etc.
 ```
 
 ## Contributing

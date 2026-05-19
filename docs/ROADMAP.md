@@ -1,31 +1,82 @@
 # Roadmap
 
-## P0 - MVP (shipped)
+Tracks delivered and planned milestones. Source of truth for in-flight decisions: [`melhorias/02_matriz_melhorias.md`](../melhorias/02_matriz_melhorias.md) and [`melhorias/STATUS.md`](../melhorias/STATUS.md).
 
-- [x] Typer CLI installed via editable package (`appsec-kg`)
-- [x] Pydantic domain model with provenance and `extra="forbid"`
-- [x] Parsers: catalog YAML, SARIF 2.1.0, CycloneDX 1.5, pipelines, controls, releases
-- [x] Workspace validation with error / warning / info issues
-- [x] NetworkX-backed graph + `graph.json` export (`schema_version`, `generated_at`, `metadata`, `nodes`, `edges`)
-- [x] Query catalog with 10 pre-packaged queries
-- [x] Explainable posture score per application (rules `SCR-001..SCR-010` and bonuses)
-- [x] Markdown posture report + CSV bundle + per-query CSVs
-- [x] Pytest and ruff wired end-to-end, deterministic fixtures
+## v0.1.0 - MVP (shipped 2026-04-24)
 
-## P1 - Next
+- [x] Typer CLI: `version`, `init`, `validate`, `ingest`, `list-queries`, `query`, `score`, `report`, `export`.
+- [x] Pydantic domain model (17 entity kinds; provenance required everywhere).
+- [x] Parsers: catalog YAML, SARIF 2.1.0, CycloneDX 1.5, pipelines, controls, releases.
+- [x] Deterministic NetworkX-backed graph with JSON export.
+- [x] 10 pre-packaged queries with 4 output formats.
+- [x] Explainable scoring engine (`SCR-001..010` + bonus rules).
+- [x] Markdown report and CSV bundle exporter.
+- [x] Demo workspace at `examples/demo-workspace/`.
 
-- [ ] SQLite persistence for graph snapshots and historical posture.
-- [ ] Optional Neo4j adapter behind the existing `SecurityGraph` interface (Docker Compose recipe).
-- [ ] Data-quality report (freshness, coverage, orphaned nodes).
-- [ ] SPDX SBOM support alongside CycloneDX.
-- [ ] Parameterized queries (e.g. `--application app:payments-api`, `--severity critical`).
-- [ ] Evidence freshness policy (reject release readiness if SAST report is older than N days).
-- [ ] Static HTML report (single file, embeds CSV charts).
+## v0.2.0 - Data reality + DevSecOps integration (shipped 2026-05-19)
 
-## P2 - Platform
+- [x] **P0-01** EPSS v4 enrichment + `SCR-EPSS` + `epss-prioritized-findings`.
+- [x] **P0-02** CISA KEV enrichment + `SCR-KEV` + `kev-exposed-applications`.
+- [x] **P0-03** VEX consumption (CycloneDX VEX 1.5 + OpenVEX) + suppression + `SCR-BONUS-VEX` + `vex-suppressed-vulnerabilities`.
+- [x] **P0-04** OSV parser (osv.dev).
+- [x] **P0-05** Stable `Finding.fingerprint` + `first_seen_at`/`last_seen_at`.
+- [x] **P0-06** `appsec-kg diff` (graph delta, regression detection, `--fail-on`).
+- [x] **P0-07** `appsec-kg gate --policy gate.yaml` (`query_max`, `min_score`, `max_severity`, `policy_coverage_min`, SARIF output).
+- [x] **P0-08** `PenaltyAccumulator` + `apply_capped_penalty` refactor.
+- [x] **P0-09** `IntegrityValidator` extracted (partial split; `WorkspaceLoader`/`RelationshipDeriver` deferred to `P0-09b` in 0.4.0).
+- [x] **P0-10** Structured logging via `structlog` (`run_id`, `phase_done`, `--log-format`, `--log-level`).
+- [x] **P0-11** Unified `AppSecKgError` hierarchy with stable codes and CLI handler.
+- [x] **P0-12** OSS governance files (LICENSE, SECURITY.md, CODEOWNERS, CONTRIBUTING.md, issue/PR templates).
+- [x] **P0-13** GitHub Actions CI workflow.
+- [x] **P0-14** JSON Schemas (Draft 2020-12) generated from Pydantic.
 
-- [ ] FastAPI service that serves `graph.json` + score + queries over HTTP.
-- [ ] React UI for dashboard / app-detail / graph explorer (see `docs/UI_REQUIREMENTS.md`).
-- [ ] GitHub connector to fetch catalog, workflows, SARIF uploads and Dependabot alerts.
-- [ ] Incremental import + diff between runs (show regressions since last report).
-- [ ] Baseline of acceptable risk and CI quality gate (`appsec-kg gate --baseline`).
+## v0.3.0 - Coverage + extensibility + supply chain (shipped 2026-05-19)
+
+- [x] **P1-01** Native scanner parsers (Trivy, Grype, gitleaks, GitHub Dependabot alerts).
+- [x] **P1-02** SPDX 2.3 / 3.0 SBOM parser.
+- [x] **P1-04** CVSS numeric on `Vulnerability` and `Finding`.
+- [x] **P1-05** Plugin architecture via `entry_points` (parsers, queries, scoring rules).
+- [x] **P1-07** External config (`appsec-kg.config.yaml` validated by Pydantic).
+- [x] **P1-08** Supply chain entities (`Sbom`, `Image`, `Layer`, `Registry`, `Attestation`, `Advisory`, `Exploit`).
+- [x] **P1-09** 9 new queries (blast radius, secrets, IaC, SLSA, controls without evidence, coverage by team, stale TM, exceptions without approver, releases with expired controls).
+- [x] **P1-10** Self-contained HTML report (`report --format html`).
+- [x] **P1-11** SVG posture badge (`appsec-kg badge`).
+- [x] **P1-12** Self-SBOM workflow on every GitHub Release.
+- [x] **P1-13** CodeQL self-scan workflow.
+- [x] **P1-14** Dependabot for `pip` and `github-actions`.
+- [x] **P1-15** Pre-commit hooks (ruff, gitleaks, hygiene).
+- [x] **P1-16** `appsec-kg explain <entity_id>` (killer feature - drill-down with score factors).
+- [x] **P1-18** Snapshot tests for Markdown report + CSV bundle.
+- [x] **P1-19** Coverage gate (`--cov-fail-under=80`).
+- [x] **P1-20** OpenCRE integration (`Control.cre_id`, `framework_mappings`, `--opencre-cache`).
+- [x] **P1-21** Expanded enums (`ReachabilityState`, `SsvcDecision`, `ComplianceFramework`, `Environment`, `ExposureType`).
+
+## v0.4.0 - Reachability + persistence (planned)
+
+- [ ] **P0-09b** Complete the `IngestService` split (`WorkspaceLoader`, `RelationshipDeriver`).
+- [ ] **P1-03** SSVC decision tree + `SCR-SSVC` (deferred).
+- [ ] **P1-06** Backend pluggable (`GraphBackend` + NetworkX + SQLite adapters; deferred, ties to P2-01).
+- [ ] **P1-17** Property-based tests with `hypothesis` (deferred).
+- [ ] **P2-04** Reachability analysis via Semgrep Supply Chain.
+- [ ] **P2-05** Score `--by owner`, `--by release`, `--by environment`.
+- [ ] **P2-10** Runs history (SQLite-backed persistence between runs).
+- [ ] **P2-11** Baseline-aware gate (`appsec-kg baseline set` + `gate --against-baseline`).
+- [ ] **P2-13** OpenTelemetry tracing (optional).
+- [ ] **P2-14** Multi-tenant (`TenantContext`).
+
+## v1.0.0-rc - Platform (planned)
+
+- [ ] **P2-01** FastAPI service exposing `graph.json` + queries + score + OpenAPI schema.
+- [ ] **P2-02** Neo4j adapter behind `GraphBackend`.
+- [ ] **P2-03** React + TypeScript UI (posture dashboard, graph explorer, app detail).
+- [ ] **P2-06** SLSA L2/L3 release flow with `slsa-framework/slsa-github-generator` + cosign + Rekor.
+- [ ] **P2-07** `appsec-kg verify` (schema + cosign signature check).
+- [ ] **P2-08** DefectDojo import (interop).
+- [ ] **P2-09** Cartography import (interop).
+- [ ] **P2-12** Mutation testing with `mutmut` for the scoring core.
+
+## v1.x - AI assist + integrations (backlog)
+
+- [ ] **P3-01..P3-08** GenAI explain mode, remediation agent, real-time GitHub connector, SAMM auto-assessment, 3D graph viz, Cursor plugin, advisor mode, i18n.
+
+See [`melhorias/02_matriz_melhorias.md`](../melhorias/02_matriz_melhorias.md) for full descriptions and `melhorias/STATUS.md` for the next decision points.

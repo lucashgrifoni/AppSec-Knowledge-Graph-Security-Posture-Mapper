@@ -1,63 +1,188 @@
 # CLI Usage
 
-Every command starts with `appsec-kg`. When invoked without arguments, the CLI shows help and exits with code 2.
+`appsec-kg` is a Typer-based CLI. All commands operate against the local filesystem; nothing reaches the network.
 
-| Command | Purpose |
+```bash
+appsec-kg --help
+```
+
+## Global flags
+
+These apply to every subcommand and live on the root callback:
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--version` | - | Print the installed version and exit. |
+| `--log-format` | `auto` | `auto` (console on TTY, JSON when piped), `console`, or `json`. |
+| `--log-level` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. |
+
+Logs are emitted to `stderr` via `structlog`; the CLI's primary output stays on `stdout` so CI pipelines can pipe one without the other.
+
+## Commands
+
+### `version`
+
+Print the installed version.
+
+```bash
+appsec-kg version
+# appsec-kg 0.3.0
+```
+
+### `init <workspace>`
+
+Scaffold the standard workspace folder layout (no-op if it already exists).
+
+```bash
+appsec-kg init ./my-workspace
+```
+
+### `validate <workspace>`
+
+Parse every file in the workspace and report files found / missing / invalid without writing a graph.
+
+```bash
+appsec-kg validate ./examples/demo-workspace
+```
+
+### `ingest <workspace>`
+
+Ingest a workspace and write a deterministic `graph.json`.
+
+```bash
+appsec-kg ingest ./examples/demo-workspace --out ./build/graph.json
+```
+
+Optional enrichment flags (offline-only - the file paths must already exist):
+
+| Flag | What it does |
 | --- | --- |
-| `appsec-kg version` | Print the installed version. |
-| `appsec-kg --version` | Same, as a flag. |
-| `appsec-kg init <path>` | Create the standard workspace layout under `<path>`. |
-| `appsec-kg validate <workspace>` | Parse every file, report found/missing, counts per kind, validation issues. |
-| `appsec-kg ingest <workspace> --out build/graph.json` | Build the graph and write `graph.json`. |
-| `appsec-kg list-queries` | Print the query catalog. |
-| `appsec-kg query <graph.json> <query-name> --format <fmt>` | Run one query; `--out` writes to a file. |
-| `appsec-kg score <graph.json> --by application --format <fmt>` | Explainable posture score per application. |
-| `appsec-kg report <graph.json> --format markdown --out reports/security-posture-report.md` | Full Markdown posture report. |
-| `appsec-kg export <graph.json> --format csv --out reports/csv` | Write CSV bundle (entities + queries + scores). |
-| `appsec-kg export <graph.json> --format json --out reports/graph.json` | Copy the graph JSON to the destination. |
+| `--epss-feed <path>` | Apply EPSS v4 (FIRST.org daily snapshot, CSV or JSON). Populates `epss_score`, `epss_percentile`, `epss_observed_at`. Enables `SCR-EPSS`. |
+| `--kev-feed <path>` | Apply CISA KEV (`known_exploited_vulnerabilities.json`). Populates `kev_listed`, `kev_added_at`, `kev_short_description`, `kev_ransomware_use`. Enables `SCR-KEV`. |
+| `--opencre-cache <path>` | Apply offline OpenCRE snapshot. Populates `Control.cre_id` mappings to ASVS/NIST/ISO. |
+
+Example with all enrichments:
+
+```bash
+appsec-kg ingest ./examples/demo-workspace \
+  --epss-feed tests/fixtures/epss_demo.csv \
+  --kev-feed tests/fixtures/kev_demo.json \
+  --opencre-cache tests/fixtures/opencre_demo.json \
+  --out ./build/graph.json
+```
+
+### `list-queries`
+
+Print the catalog of available queries (22 in 0.3.0).
+
+```bash
+appsec-kg list-queries
+```
+
+### `query <graph> <name>`
+
+Run a pre-packaged query against a `graph.json`.
+
+```bash
+appsec-kg query ./build/graph.json repositories-without-owner --format table
+appsec-kg query ./build/graph.json kev-exposed-applications --format markdown --out ./build/kev.md
+appsec-kg query ./build/graph.json epss-prioritized-findings --format json
+appsec-kg query ./build/graph.json top-blast-radius-dependencies --format csv
+```
+
+`--format` accepts `table` (default, Rich), `json`, `markdown`, `csv`. `--out` writes to a file instead of stdout.
+
+### `score <graph>`
+
+Compute the explainable posture score per application.
+
+```bash
+appsec-kg score ./build/graph.json --format table
+appsec-kg score ./build/graph.json --format markdown --out ./build/scores.md
+appsec-kg score ./build/graph.json --format json
+```
+
+`--by` currently only supports `application` (P2-05 will add `owner`, `release`, `environment`).
+
+### `report <graph>`
+
+Render the full posture report.
+
+```bash
+# Markdown report (default)
+appsec-kg report ./build/graph.json --out ./reports/posture.md
+
+# Self-contained HTML report (sortable tables, no external assets)
+appsec-kg report ./build/graph.json --format html --out ./reports/posture.html
+```
+
+### `export <graph>`
+
+Export CSVs (one per query + entity tables) or a verbatim JSON copy.
+
+```bash
+appsec-kg export ./build/graph.json --format csv --out ./build/csv
+appsec-kg export ./build/graph.json --format json --out ./build/graph.copy.json
+```
+
+### `diff <base> <head>`
+
+Compare two `graph.json` snapshots and surface deltas. Designed for PR review and CI.
+
+```bash
+appsec-kg diff ./build/graph.yesterday.json ./build/graph.today.json --format markdown
+appsec-kg diff ./build/old.json ./build/new.json --fail-on regressions   # exit 1 on regression
+appsec-kg diff ./build/old.json ./build/new.json --fail-on any-change    # exit 1 on any diff
+appsec-kg diff ./build/old.json ./build/new.json --fail-on never         # always exit 0
+```
+
+A regression is one of: new critical/high finding, new KEV-listed vulnerability reachable from an app, or a score drop of `>= 5` points. `--format` accepts `table` (default), `json`, `markdown`.
+
+### `gate <graph> --policy gate.yaml`
+
+CI gate. Evaluates a YAML policy against a graph and exits 1 on any violation.
+
+```bash
+appsec-kg gate ./build/graph.json --policy ./examples/gate.demo.yaml
+appsec-kg gate ./build/graph.json --policy gate.yaml --format markdown --out ./reports/gate.md
+appsec-kg gate ./build/graph.json --policy gate.yaml --sarif-out ./reports/gate.sarif
+```
+
+The optional `--sarif-out` writes a SARIF 2.1.0 file with one `result` per violation - directly consumable by `github/codeql-action/upload-sarif`. See `examples/gate.demo.yaml` for the four rule types (`query_max`, `min_score`, `max_severity`, `policy_coverage_min`).
+
+### `explain <graph> <entity_id>`
+
+Drill-down over a single entity: payload, inbound/outbound edges, and (for applications) every `ScoreFactor` that contributed to the posture score with evidence.
+
+```bash
+appsec-kg explain ./build/graph.json app:payments-api
+appsec-kg explain ./build/graph.json finding:1a2b3c4d --format json --out ./reports/explain.json
+```
+
+`--format` accepts `markdown` (default) or `json`.
+
+### `badge <graph>`
+
+Generate an embeddable SVG badge from the worst grade across all applications.
+
+```bash
+appsec-kg badge ./build/graph.json --out ./reports/badge.svg
+appsec-kg badge ./build/graph.json --label "appsec" --out ./reports/badge.svg
+```
+
+Embed in any README with:
+
+```markdown
+![posture](./reports/badge.svg)
+```
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Success. |
-| `1` | The workspace / graph contained validation errors. |
-| `2` | Usage error (unknown query, bad flag, missing file, invalid argument). |
+| 0 | success |
+| 1 | validation error / gate violation / regression detected |
+| 2 | parse/workspace/configuration error (missing graph, invalid YAML, unknown query, etc.) |
+| 3 | reserved for gate-specific failures (currently unused; gate uses 1) |
 
-## End-to-end walkthrough
-
-```bash
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1          # Windows PowerShell
-source .venv/bin/activate              # macOS / Linux
-python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
-
-appsec-kg --help
-appsec-kg validate ./examples/demo-workspace
-appsec-kg ingest ./examples/demo-workspace --out ./build/graph.json
-appsec-kg list-queries
-appsec-kg query ./build/graph.json repositories-without-owner --format table
-appsec-kg query ./build/graph.json internet-facing-critical-dependencies --format markdown \
-    --out ./reports/internet-facing-critical-dependencies.md
-appsec-kg score ./build/graph.json --by application --format markdown \
-    --out ./reports/posture-score.md
-appsec-kg report ./build/graph.json --format markdown \
-    --out ./reports/security-posture-report.md
-appsec-kg export ./build/graph.json --format csv --out ./reports/csv
-```
-
-## Output formats per command
-
-| Command | Supported `--format` |
-| --- | --- |
-| `query` | `table` (default), `json`, `markdown`, `csv` |
-| `score` | `table` (default), `json`, `markdown` |
-| `report` | `markdown` |
-| `export` | `csv`, `json` |
-
-## Tips
-
-- Pin `now` via custom code when writing tests - `ScoringService(now=<datetime>)` and `IngestService(now=<datetime>)` accept a deterministic time for reproducible fixtures.
-- Pipe JSON output into `jq`: `appsec-kg query build/graph.json control-coverage --format json | jq '.rows[]'`.
-- The `export --format csv` command writes both entity CSVs (`applications.csv`, `findings.csv`, ...) and per-query CSVs under `queries/`.
+Every `AppSecKgError` carries a stable `code` (e.g. `WORKSPACE_NOT_FOUND`, `PARSE_ERROR`, `UNKNOWN_QUERY`, `GATE_ERROR`, `DIFF_ERROR`). The CLI renders them as `[CODE] message` plus an optional `hint:` line. See `src/appsec_kg/errors.py` for the full hierarchy.

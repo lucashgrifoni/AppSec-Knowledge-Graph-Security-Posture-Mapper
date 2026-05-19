@@ -2,68 +2,83 @@
 
 The scoring engine produces **one score per application**, each auditable down to the rule that moved the needle. Every factor carries a `rule_id`, a human description, the impact on the score, the related entity and (where available) the evidence source path.
 
-## Algorithm
+## Overview
 
-1. Start from `SCORING_BASE = 100`.
-2. Apply **penalties** (negative factors). Each family (critical findings, high findings, critical internet-facing deps, high deps, repo-without-owner) has its own internal cap so a single category cannot wipe out the whole score.
-3. Apply **bonuses** (positive factors), but cap total applied bonus at `BONUS_CAP = 15` so good hygiene cannot mask neglect.
-4. Clamp to `[0, 100]`.
-5. Map to a letter grade.
+- **Base**: 100 (clamped to `[0, 100]`).
+- **Letter grades**: `A` 90-100, `B` 75-89, `C` 60-74, `D` 45-59, `F` <45.
+- **Bonus cap**: 15 points combined across all positive factors.
+- **Determinism**: the same `graph.json` produces the same factors in the same order.
+- **Source of truth**: `src/appsec_kg/application/scoring_service.py` (rule implementations) and `src/appsec_kg/domain/scoring.py` (`PenaltyAccumulator`, `apply_capped_penalty`, `ApplicationScore`, `ScoreFactor`).
 
-### Grade thresholds
+## Rules
 
-| Grade | Score |
-| --- | --- |
-| A | >= 90 |
-| B | 75 - 89 |
-| C | 60 - 74 |
-| D | 45 - 59 |
-| F | < 45 |
+| Rule | Type | Impact | Cap | Condition | Source entity |
+| --- | --- | --- | --- | --- | --- |
+| `SCR-001` | penalty | -20 per critical | -40 | open critical finding without active exception | finding |
+| `SCR-002` | penalty | -8 per high | -24 | open high finding | finding |
+| `SCR-003` | penalty | -15 per critical | -30 | critical dependency on internet-facing app | vulnerability |
+| `SCR-004` | penalty | -5 per high | -15 | high-severity dependency | vulnerability |
+| `SCR-005` | penalty | -10 | - | pipeline ships without SBOM (criticality high/tier_zero only) | pipeline |
+| `SCR-006` | penalty | -8 | - | pipeline has no code scanning | pipeline |
+| `SCR-007` | penalty | -10 | - | no threat model on a high/tier_zero application | application |
+| `SCR-008` | penalty | -5 per repo | -10 | repository with no resolvable owner | repository |
+| `SCR-009` | penalty | -5 per exception | - | expired exception still linked to a finding | exception |
+| `SCR-010` | penalty | -7 per family | - | required control family is uncovered | control |
+| **`SCR-EPSS`** | penalty | -15 (>=0.7) / -5 (0.3-0.7) | -30 | vulnerability has an EPSS score populated (requires `--epss-feed`) | vulnerability |
+| **`SCR-KEV`** | penalty | -25 (internet-facing) / -10 (internal) | - | vulnerability flagged in CISA KEV (requires `--kev-feed`) | vulnerability |
+| `SCR-BONUS-NO-CRIT` | bonus | +5 | shares the +15 cap | no open critical findings (outside active exceptions) | application |
+| `SCR-BONUS-SBOM` | bonus | +3 | shares the +15 cap | at least one pipeline produces an SBOM | application |
+| `SCR-BONUS-TM` | bonus | +5 | shares the +15 cap | application has a threat model | application |
+| `SCR-BONUS-COVERAGE` | bonus | +5 | shares the +15 cap | every required control family is covered | application |
+| **`SCR-BONUS-NO-KEV`** | bonus | +5 | shares the +15 cap | KEV feed ran and no KEV-listed CVE is reachable from the application | application |
+| **`SCR-BONUS-VEX`** | bonus | +2 per suppressed vuln | shares the +15 cap | winning VEX statement is `not_affected` or `fixed` | vex |
 
-## Rules catalog
+Rules in **bold** were added in 0.2.0/0.3.0.
 
-### Penalties (negative factors)
+## VEX suppression
 
-| Rule | Trigger | Impact | Family cap |
-| --- | --- | --- | --- |
-| `SCR-001` | Open critical finding without an **active** exception | -20 | -40 |
-| `SCR-002` | Open high finding | -8 | -24 |
-| `SCR-003` | Critical dependency CVE on an **internet-facing** app | -15 | -30 |
-| `SCR-004` | High dependency CVE | -5 | -15 |
-| `SCR-005` | Pipeline ships without an SBOM while app is high/tier_zero | -10 | - |
-| `SCR-006` | Pipeline has no code scanning | -8 | - |
-| `SCR-007` | No threat model on a high/tier_zero application | -10 | - |
-| `SCR-008` | Repository not linked to a resolvable owner | -5 | -10 |
-| `SCR-009` | Expired exception still on record for this app | -5 | - |
-| `SCR-010` | Missing required control family for the app's criticality | -7 per family | - |
+When a VEX statement (CycloneDX VEX 1.5 or OpenVEX) targets a vulnerability and its winning state is `not_affected` or `fixed`, the scorer:
 
-### Bonuses (positive factors)
+1. Skips `SCR-003`, `SCR-004`, `SCR-EPSS`, `SCR-KEV` penalties tied to that vulnerability.
+2. Emits one `SCR-BONUS-VEX` (+2) with evidence `{vex_state, issuer, vex_format}`.
 
-| Rule | Trigger | Impact |
-| --- | --- | --- |
-| `SCR-BONUS-TM` | Threat model attached | +5 |
-| `SCR-BONUS-SBOM` | At least one pipeline produces an SBOM | +3 |
-| `SCR-BONUS-COVERAGE` | All required control families covered | +5 |
-| `SCR-BONUS-NO-CRIT` | No open critical findings (outside active exceptions) | +5 |
+Resolution is **last-wins**: the statement with the highest `issued_at` wins; ties break by `issuer` alphabetically.
 
-Total applied bonus is capped at **+15**. Raw bonus is still reported so the cap is transparent.
+## Capped penalties
 
-## Required control families per criticality
+Rules with negative caps (`SCR-001`, `SCR-002`, `SCR-003`, `SCR-004`, `SCR-008`, `SCR-EPSS`) go through `apply_capped_penalty(state, penalty, cap)`:
 
-| Criticality | Required families |
-| --- | --- |
-| `low` | SAST |
-| `medium` | SAST, SCA |
-| `high`, `tier_zero` | SAST, SCA, Secrets, ThreatModel |
+- `state` is a `PenaltyAccumulator` that tracks how much has been spent.
+- Each call subtracts at most the remaining budget.
+- When the cap is reached, subsequent calls return `None` (rule skipped).
 
-## Determinism
+This avoids "every finding worth -20 dominates the score" — once `SCR-001` consumes 40 points worth of crits, the next crit is invisible to the rule but still surfaces in queries.
 
-Scoring is deterministic: the same input graph produces the same factors in the same order, with the same impacts. Tests pin `now` so the expired-exception rule is reproducible across machines.
+## Grades and clamps
 
-## CLI
+The final score is `base + applied_positive + raw_negative`, clamped to `[0, 100]`:
 
-```bash
-appsec-kg score ./build/graph.json --by application --format table
-appsec-kg score ./build/graph.json --by application --format json
-appsec-kg score ./build/graph.json --by application --format markdown --out ./reports/posture-score.md
+```python
+def score(self) -> int:
+    return max(0, min(100, self.base + self.applied_positive() + self.raw_negative()))
 ```
+
+`applied_positive` = `min(sum(positive_factors), bonus_cap)`. Negative factors are summed verbatim — caps already happen inside `apply_capped_penalty` at rule level.
+
+Grade mapping:
+
+| Score | Grade |
+| --- | --- |
+| 90 - 100 | A |
+| 75 - 89 | B |
+| 60 - 74 | C |
+| 45 - 59 | D |
+| 0 - 44 | F |
+
+## Tuning the weights
+
+The defaults are hardcoded in `src/appsec_kg/application/scoring_service.py` (`_PENALTY_*`, `_CAP_*`, `_BONUS_*`, `_EPSS_*`, `_PENALTY_KEV_*`). Override them by dropping an `appsec-kg.config.yaml` in the workspace root - the schema is `domain/config.py::AppSecKgConfig`. Loading is opt-in; absent file means defaults apply.
+
+## Demo workspace scores
+
+Run `appsec-kg score ./build/graph.json` against `examples/demo-workspace/` to see the rules fire. The golden snapshot in `tests/fixtures/golden/posture-scores.json` pins the expected breakdown.

@@ -1,47 +1,65 @@
 # Query Catalog
 
-Ten pre-packaged queries ship with the MVP. Each is deterministic, runs in memory against the loaded `graph.json`, and is covered by an integration test.
+22 pre-packaged queries ship in 0.3.0. Each is deterministic, runs in memory against the loaded `graph.json`, and is covered by an integration test. Source of truth: `src/appsec_kg/domain/query_definitions.py::QUERY_CATALOG`. Validate at runtime with `appsec-kg list-queries`.
+
+Output formats: `table` (default, Rich), `json`, `markdown`, `csv`.
+
+## Originals (10) - 0.1.0
 
 | Name | Severity | Purpose |
 | --- | --- | --- |
-| `repositories-without-owner` | medium | Repositories with no `owner_id`, or with an `owner_id` that does not resolve. |
-| `internet-facing-critical-dependencies` | critical | Internet-facing apps whose dependencies carry critical vulnerabilities. |
+| `repositories-without-owner` | medium | Repositories with no declared owner or with an unresolved owner reference. |
+| `internet-facing-critical-dependencies` | critical | Internet-facing applications whose dependencies carry critical vulnerabilities. |
 | `pipelines-without-sbom` | high | Pipelines shipping code without producing an SBOM. |
-| `critical-findings-without-control` | critical | Open, critical findings that are not covered by an **active** exception. |
-| `apps-without-threat-model` | high | Applications without a threat model; flagged as required for high / tier_zero. |
-| `shared-vulnerable-dependencies` | high | Vulnerable dependencies reused across two or more applications. |
-| `expired-exceptions` | medium | Security exceptions whose status is `expired` or whose `expires_at` has passed. |
-| `control-coverage` | medium | Per-application view of required vs covered control families, with coverage %. |
-| `posture-by-application` | info | Headline posture signals per application (findings, vulns, TM, SBOM). |
-| `release-readiness-gaps` | high | Releases missing evidence (SBOM, SAST, threat model) for their criticality. |
+| `critical-findings-without-control` | critical | Open critical findings not covered by an active exception. |
+| `apps-without-threat-model` | high | Applications with no threat model (flagged for high/tier_zero). |
+| `shared-vulnerable-dependencies` | high | Vulnerable dependencies reused across multiple applications. |
+| `expired-exceptions` | medium | Security exceptions that have expired or been marked expired. |
+| `control-coverage` | medium | Per-application view of required vs covered control families. |
+| `posture-by-application` | info | Headline posture signals per application. |
+| `release-readiness-gaps` | high | Releases missing evidence required for their application's criticality. |
 
-## Invocation
+## 0.2.0 additions (3)
+
+| Name | Severity | Purpose |
+| --- | --- | --- |
+| `kev-exposed-applications` | critical | Applications carrying CISA KEV-listed CVEs (requires `--kev-feed`). Internet-facing apps first. |
+| `epss-prioritized-findings` | high | Vulnerable dependencies ranked by EPSS exploit probability >= 0.5 (requires `--epss-feed`). |
+| `vex-suppressed-vulnerabilities` | medium | Vulnerabilities suppressed by a winning `not_affected`/`fixed` VEX statement (audit view). |
+
+## 0.3.0 additions (9, P1-09)
+
+| Name | Severity | Purpose |
+| --- | --- | --- |
+| `top-blast-radius-dependencies` | high | Vulnerable dependencies ranked by how many applications they reach. |
+| `secrets-active-in-default-branch` | high | Open secret-scan findings on repositories' default branches (gitleaks, github-secret-scanning). |
+| `iac-misconfig-in-internet-facing` | high | IaC misconfiguration findings (Checkov/tfsec/Trivy IaC/kubelinter/kics) on internet-facing applications. |
+| `pipelines-without-slsa-attestation` | medium | Pipelines that produced an artifact without producing a SLSA-style attestation. |
+| `controls-without-evidence` | medium | Enforced controls with no evidence attached to any release. |
+| `coverage-by-team` | medium | Aggregated control-family coverage percentage per owner/team. |
+| `applications-with-stale-threat-model` | medium | Applications whose threat model has not been reviewed in over 365 days. |
+| `exceptions-without-approver` | medium | Active exceptions registered without an approver. |
+| `releases-shipped-with-expired-controls` | high | Releases tied to an application that still carries an expired exception covering one of its findings. |
+
+## Examples
 
 ```bash
-appsec-kg list-queries
-appsec-kg query ./build/graph.json repositories-without-owner --format table
-appsec-kg query ./build/graph.json internet-facing-critical-dependencies --format markdown --out ./reports/internet-facing-critical-dependencies.md
-appsec-kg query ./build/graph.json control-coverage --format json
-appsec-kg query ./build/graph.json shared-vulnerable-dependencies --format csv --out ./reports/shared-vulnerable-dependencies.csv
+# Table (default)
+appsec-kg query ./build/graph.json kev-exposed-applications
+
+# Markdown report to a file
+appsec-kg query ./build/graph.json top-blast-radius-dependencies --format markdown --out blast.md
+
+# JSON for downstream automation
+appsec-kg query ./build/graph.json epss-prioritized-findings --format json | jq '.rows[] | select(.epss_score >= 0.9)'
+
+# CSV bundle for stakeholders (all queries at once)
+appsec-kg export ./build/graph.json --format csv --out ./build/csv
 ```
 
-## Output formats
+## Adding a new query
 
-| Format | Use case |
-| --- | --- |
-| `table` | Default. Renders a Rich table in the terminal. |
-| `json` | Structured input for other tooling. Includes query name, description, columns, row count and rows. |
-| `markdown` | Ready to paste into a PR or ticket. |
-| `csv` | Spreadsheet-friendly; one row per record. |
-
-## Defining new queries
-
-Each query is a pure function `(SecurityGraph) -> list[QueryRow]` registered in `src/appsec_kg/domain/query_definitions.py`. The `QueryDefinition` dataclass carries:
-
-- `name` (stable CLI id)
-- `description`
-- `columns` (order preserved in all output formats)
-- `severity` (info / low / medium / high / critical)
-- `runner` (the function)
-
-Keep runners deterministic and sort their rows before returning them - the integration tests depend on it.
+1. Implement the runner: `def _q_my_new(graph) -> list[QueryRow]`.
+2. Register it in `QUERY_CATALOG` with a `QueryDefinition` (name, description, columns, severity, runner).
+3. Add an integration test in `tests/integration/test_queries.py`.
+4. Third-party queries can ship via `entry_points` (see `appsec_kg.plugins`).

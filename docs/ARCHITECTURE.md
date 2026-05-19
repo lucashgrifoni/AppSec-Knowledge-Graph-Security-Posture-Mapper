@@ -3,51 +3,106 @@
 The codebase follows a **clean-architecture / ports-and-adapters** shape so the risk model can outlive its current CLI and graph backend.
 
 ```text
-+------------------------------------------------------+
-| presentation (Typer CLI)                             |
-|  validate / ingest / query / score / report / export |
-+------------------------------------------------------+
-| application (use cases, orchestration)               |
-|  IngestService  - reads a workspace -> ParsedBundle  |
-|  GraphService   - builds SecurityGraph + graph.json  |
-|  QueryService   - runs QueryDefinitions              |
-|  ScoringService - builds ApplicationScore + factors  |
-|  ReportService  - renders Markdown posture report    |
-+------------------------------------------------------+
-| domain (pure types, rules, vocabularies)             |
-|  entities, enums, relationships,                     |
-|  scoring rules, query catalog                        |
-+------------------------------------------------------+
-| infrastructure (adapters)                            |
-|  parsers: catalog / pipelines / SARIF / CycloneDX /  |
-|           controls / releases                        |
-|  graph: NetworkX adapter                             |
-|  exporters: CSV, JSON, Markdown                      |
-+------------------------------------------------------+
+src/appsec_kg/
+├── domain/                  # Pydantic entities, enums, scoring algebra, query catalog, gate policy, config
+│   ├── entities.py          # 24 entity kinds + Provenance + ENTITY_KIND_TO_CLASS
+│   ├── enums.py             # Severity, Criticality, RelationshipType, EntityKind, VexState, ...
+│   ├── relationships.py     # Relationship model + make_relationship_id helper
+│   ├── scoring.py           # ScoreFactor, ApplicationScore, PenaltyAccumulator, apply_capped_penalty
+│   ├── query_definitions.py # QUERY_CATALOG (22 queries), QueryDefinition, QueryRunner
+│   ├── gate_policy.py       # GatePolicy + GateRule (Pydantic, extra="forbid")
+│   └── config.py            # AppSecKgConfig (appsec-kg.config.yaml schema)
+├── application/             # Orchestrators (services). Pure Python, no IO except through ports.
+│   ├── ingest_service.py    # Pipeline: load -> enrich (EPSS/KEV/OpenCRE) -> derive -> validate
+│   ├── workspace.py         # WorkspaceLayout (filesystem topology)
+│   ├── parse_result.py      # ParsedBundle (intermediate container)
+│   ├── graph_service.py     # build/load/export SecurityGraph (JSON)
+│   ├── query_service.py     # Resolve + run queries from catalog (built-ins + plugins)
+│   ├── scoring_service.py   # Apply rules in deterministic order; plugin rules at the end
+│   ├── report_service.py    # Markdown report
+│   ├── integrity_validator.py # Non-fatal cross-reference checks (extracted in 0.2.0)
+│   ├── diff_service.py      # Compare two graphs (nodes, edges, scores; regression detection)
+│   ├── gate_service.py      # Evaluate GatePolicy against a graph
+│   └── explain_service.py   # Drill-down over a single entity
+├── infrastructure/          # IO adapters. Anything that touches the filesystem or external formats.
+│   ├── parsers/             # catalog, cyclonedx, sarif, pipeline, controls, releases,
+│   │                        # osv, vex, kev, epss, spdx, opencre, scanner_parsers (trivy/grype/gitleaks/dependabot)
+│   ├── graph/               # networkx_graph.py - SecurityGraph (in-memory KG)
+│   └── exporters/           # csv_exporter, html_exporter, badge_exporter, json_exporter, markdown_exporter
+├── presentation/
+│   └── cli.py               # Typer entrypoint, single error handler, log config
+├── errors.py                # AppSecKgError hierarchy with stable codes (WORKSPACE_NOT_FOUND, ...)
+├── observability/           # structlog setup, run_id contextvars, get_logger()
+└── plugins.py               # entry_points discovery for third-party parsers/queries/scoring rules
 ```
 
-## Key invariants
+## Dependency direction (one-way)
 
-- **Provenance on every node and edge.** Every entity carries a `Provenance` (source id, source path, parser, parser_version, ingested_at). Reports and exports can trace any claim back to a file.
-- **Deterministic ingest.** Given the same workspace and the same pinned `now`, the `graph.json` is byte-identical. Relationship ids are derived from `{type}:{source}->{target}` so dedup is stable.
-- **Discriminated union.** Each entity has a `kind` field that maps 1:1 to a Pydantic subclass. `entity_from_dict` reconstructs the right subclass on load.
-- **Forbid unknown fields.** All entities use `extra="forbid"`. Schema drift is noisy rather than silent.
-- **Explainable scoring.** Every factor includes `rule_id`, `description`, `impact`, `related_entity_id`, `evidence`. No "magic number" scores - see `docs/SCORING_MODEL.md`.
+```
+presentation -> application -> domain
+                            -> infrastructure -> domain
+```
 
-## Data flow
+`domain` knows nothing about IO. `application` orchestrates the pipeline using only domain types plus parsers/exporters imported from `infrastructure`. `presentation` is the only place that constructs `IngestService`, `QueryService`, etc.
 
-1. `IngestService.ingest(path)` calls each parser in order, collects entities + relationships into a `ParsedBundle`, then runs a non-fatal integrity pass that emits `ValidationIssue` records.
-2. `GraphService.build(bundle)` pours the bundle into a `SecurityGraph` (NetworkX MultiDiGraph wrapper) and deduplicates.
-3. `GraphService.export(graph, output_path)` writes `graph.json` with stable ordering, schema version, generator metadata and a `metadata` block that includes the counts and validation issues.
-4. Downstream services (`QueryService`, `ScoringService`, `ReportService`, CSV exporter) accept a `SecurityGraph` - they do not re-read the workspace.
+## Ingest pipeline (post 0.3.0)
 
-## Why NetworkX and not Neo4j (yet)
+```text
+IngestService.ingest(workspace)
+  -> WorkspaceLayout                                                # filesystem topology
+  -> [load catalog, pipelines, sarif, sboms (CycloneDX), spdx,
+       osv, vex, controls, releases, scanner outputs]               # parsers under infrastructure/parsers
+  -> [enrich_epss?, enrich_kev?, enrich_opencre?]                   # optional enrichments
+  -> derive relationships                                           # 29 RelationshipType edges
+  -> IntegrityValidator.validate                                    # non-fatal cross-reference checks
+  -> bundle.relationships.sort(by id)                               # deterministic ordering
+```
 
-Neo4j is a valuable target but the MVP must run with zero infrastructure. NetworkX covers the traversal patterns we need (typed edges, incoming/outgoing, kind-filtered lookups) in pure Python and keeps the install surface to a handful of packages. A Neo4j adapter is on the P1 backlog and can slot in behind the same `SecurityGraph`-shaped interface.
+`P0-09b` (planned for 0.4.0) finishes the SRP split by moving every `_load_*` method into a `WorkspaceLoader` and every `_link_*`/`_derive_*` method into a `RelationshipDeriver`. `IntegrityValidator` was already extracted in 0.2.0.
 
-## Extension points
+## Enrichment overlay
 
-- New **parsers**: add a module under `src/appsec_kg/infrastructure/parsers/`, produce `Entity` instances with provenance, register the call in `IngestService`.
-- New **queries**: add a function in `src/appsec_kg/domain/query_definitions.py` and register a `QueryDefinition`. Write an integration test against the demo workspace.
-- New **scoring rules**: add a method on `ScoringService` and wire it in `_score_application`. Each new rule must produce a `ScoreFactor` with a stable `rule_id` and be covered by a test.
-- New **exporters**: add an adapter under `src/appsec_kg/infrastructure/exporters/`.
+Enrichment never mutates parser output in place. Each enrichment step:
+
+1. Loads the offline snapshot (`EPSS CSV/JSON`, `KEV JSON`, `OpenCRE JSON`).
+2. Walks the bundle, looks up each `Vulnerability` (or `Control` for OpenCRE) by external id.
+3. Replaces matched entities with `model_copy(update=...)` so Pydantic invariants stay intact.
+
+VEX is different - it is a **separate entity** (`VexStatement`) linked via `VEX_AFFECTS_VULNERABILITY`. The scorer reads the winning statement per vulnerability and suppresses penalties accordingly.
+
+## Plugin discovery
+
+`appsec_kg.plugins.discover_*` reads three setuptools entry-point groups:
+
+- `appsec_kg.parsers` - third-party parsers callable as `parse_x(path, *, ingested_at, source_path) -> result`.
+- `appsec_kg.queries` - additional `QueryDefinition`s merged into the catalog.
+- `appsec_kg.scoring_rules` - callables `(graph, app, score) -> None` invoked after the built-in scorers.
+
+Discovery is **lazy** and **isolated**: a single import failure logs a warning and continues. Built-in parsers/queries/scoring rules remain hardcoded for predictability.
+
+## Output adapters
+
+Each output format is a pure function over `SecurityGraph`:
+
+| Adapter | Format | Notes |
+| --- | --- | --- |
+| `markdown_exporter` | Markdown | Posture report + tables. |
+| `html_exporter` | HTML | Self-contained file (inline CSS+JS). |
+| `csv_exporter` | CSV bundle | One file per query plus entity tables. |
+| `json_exporter` | JSON | Verbatim graph.json copy. |
+| `badge_exporter` | SVG | Shields-style flat badge derived from worst grade. |
+
+## Schemas as a contract
+
+`scripts/generate_schemas.py` reads the Pydantic models and writes [`schemas/*.json`](../schemas/) (Draft 2020-12). The CI workflow runs the script and `git diff --exit-code -- schemas/` so divergence between the code and the published contract fails the build.
+
+## Observability
+
+`appsec_kg.observability.configure(...)` wires `structlog` with timestamp + level + context-vars merging. The CLI binds a `run_id` per invocation. Every long step in `IngestService` emits a `phase_done` event with `duration_ms`, so CI can graph ingest latency without instrumenting the parsers.
+
+## Testing strategy
+
+- **Unit** (`tests/unit/`): parsers, scoring helpers, fingerprint, error hierarchy, OSV/EPSS/KEV/SPDX/scanner parsers.
+- **Integration** (`tests/integration/`): demo workspace end-to-end, query catalog, scoring snapshots, diff/gate/explain, CLI smoke, JSON Schema validation.
+- **Golden snapshots** (`tests/fixtures/golden/`): score breakdown JSON, Markdown report, full CSV bundle. Volatile timestamps stripped before comparison.
+- **Coverage gate**: `pytest --cov=appsec_kg --cov-fail-under=80`.
