@@ -1,0 +1,4 @@
+owner_id,team,applications,required_total,covered_total,coverage_pct,missing_families
+owner:payments-team,payments-team,1,4,4,100,
+owner:marketing-team,marketing-team,1,2,1,50,SCA
+owner:platform-team,platform-team,1,4,2,50,"Secrets,ThreatModel"

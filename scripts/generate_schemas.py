@@ -19,21 +19,28 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from appsec_kg.domain.entities import (  # noqa: E402  (path inject above)
+    Advisory,
     Application,
     Artifact,
+    Attestation,
     Control,
     Dependency,
     EnvironmentEntity,
     Evidence,
     ExceptionRecord,
+    Exploit,
     Exposure,
     Finding,
+    Image,
+    Layer,
     Owner,
     Pipeline,
     Policy,
     Provenance,
+    Registry,
     Release,
     Repository,
+    Sbom,
     Service,
     ThreatModel,
     VexStatement,
@@ -64,6 +71,13 @@ ENTITY_CLASSES = [
     EnvironmentEntity,
     Exposure,
     VexStatement,
+    Sbom,
+    Image,
+    Layer,
+    Registry,
+    Attestation,
+    Advisory,
+    Exploit,
     Relationship,
 ]
 
@@ -137,7 +151,11 @@ def _workspace_yaml_schema(
 
 
 def _graph_json_schema() -> dict[str, Any]:
-    refs = [{"$ref": f"./{cls.__name__}.schema.json"} for cls in ENTITY_CLASSES if cls is not Relationship]
+    refs = [
+        {"$ref": f"./{cls.__name__}.schema.json"}
+        for cls in ENTITY_CLASSES
+        if cls is not Relationship
+    ]
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": f"{SCHEMA_URI_BASE}/graph.json.schema.json",

@@ -165,6 +165,20 @@ class Vulnerability(Entity):
     severity: Severity
     published_at: datetime | None = None
     summary: str | None = None
+    cvss_base: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=10.0,
+        description="CVSS base score (3.x or 4.0), in the 0.0-10.0 range.",
+    )
+    cvss_vector: str | None = Field(
+        default=None,
+        description=("CVSS vector string, e.g. 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H'."),
+    )
+    cvss_version: str | None = Field(
+        default=None,
+        description="CVSS version that produced the vector, e.g. '3.0', '3.1', '4.0'.",
+    )
     epss_score: float | None = Field(
         default=None,
         ge=0.0,
@@ -239,6 +253,20 @@ class Finding(Entity):
         default=None,
         description="Most recent time this fingerprint was observed.",
     )
+    cvss_base: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=10.0,
+        description="CVSS base score (3.x/4.0), when carried by the scanner output.",
+    )
+    cvss_vector: str | None = Field(
+        default=None,
+        description="CVSS vector string, when carried by the scanner output.",
+    )
+    cvss_version: str | None = Field(
+        default=None,
+        description="CVSS version that produced the vector.",
+    )
     application_id: str | None = None
     repository_id: str | None = None
     pipeline_id: str | None = None
@@ -259,6 +287,22 @@ class Control(Entity):
     enforced: bool = True
     policy_ids: list[str] = Field(default_factory=list)
     covers_application_ids: list[str] = Field(default_factory=list)
+    cre_id: str | None = Field(
+        default=None,
+        description=(
+            "Optional OpenCRE (Common Requirement Enumeration) identifier - opaque hash, "
+            "e.g. '764-507' - that links this control to ASVS / NIST / ISO / OWASP "
+            "via the OpenCRE catalog (https://opencre.org/)."
+        ),
+    )
+    framework_mappings: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description=(
+            "Per-framework identifiers crosswalked via OpenCRE. Keys come from "
+            "`ComplianceFramework` enum values; values are framework-native IDs "
+            "(e.g. 'V14.2.1' for OWASP ASVS, 'SI-2' for NIST 800-53)."
+        ),
+    )
 
 
 class Policy(Entity):
@@ -325,6 +369,89 @@ class Exposure(Entity):
     endpoint: str | None = None
 
 
+class Sbom(Entity):
+    """A Software Bill of Materials document attached to an artifact or image.
+
+    The ``format`` field stores the originating spec (``cyclonedx``, ``spdx``)
+    and ``digest`` is the SHA-256 of the document bytes when known.
+    """
+
+    kind: Literal[EntityKind.SBOM] = EntityKind.SBOM
+    sbom_format: Literal["cyclonedx", "spdx"] = Field(..., description="Originating SBOM format.")
+    spec_version: str | None = Field(default=None)
+    document_digest: str | None = Field(default=None)
+    artifact_id: str | None = Field(default=None)
+    component_count: int | None = Field(default=None, ge=0)
+
+
+class Image(Entity):
+    kind: Literal[EntityKind.IMAGE] = EntityKind.IMAGE
+    registry_id: str | None = Field(default=None)
+    repository: str = Field(..., description="e.g. 'lucashgrifoni/payments-api'.")
+    tag: str | None = Field(default=None)
+    digest: str | None = Field(default=None, description="Image digest, e.g. 'sha256:...'.")
+
+
+class Layer(Entity):
+    kind: Literal[EntityKind.LAYER] = EntityKind.LAYER
+    image_id: str
+    layer_digest: str = Field(..., description="Layer SHA-256.")
+    media_type: str | None = None
+    size_bytes: int | None = Field(default=None, ge=0)
+
+
+class Registry(Entity):
+    kind: Literal[EntityKind.REGISTRY] = EntityKind.REGISTRY
+    host: str = Field(..., description="e.g. 'ghcr.io', 'docker.io'.")
+    is_public: bool = True
+
+
+class Attestation(Entity):
+    """A signed attestation about an artifact or build (SLSA, in-toto, cosign)."""
+
+    kind: Literal[EntityKind.ATTESTATION] = EntityKind.ATTESTATION
+    predicate_type: str = Field(
+        ...,
+        description=(
+            "Predicate type URI, e.g. 'https://slsa.dev/provenance/v1' "
+            "or 'https://cosign.sigstore.dev/attestation/v1'."
+        ),
+    )
+    artifact_id: str | None = None
+    issuer: str | None = None
+    signature_verified: bool | None = None
+    issued_at: datetime | None = None
+
+
+class Advisory(Entity):
+    """Security advisory linking a vulnerability to one or more sources.
+
+    Aggregates GHSA, vendor advisories, RHSA, etc. so the graph can answer
+    'what advisories cover CVE-X?' without duplicating Vulnerability rows.
+    """
+
+    kind: Literal[EntityKind.ADVISORY] = EntityKind.ADVISORY
+    advisory_id: str = Field(..., description="External advisory id (GHSA, RHSA, JVNDB).")
+    title: str | None = None
+    source: str = Field(..., description="e.g. 'github', 'redhat', 'jvn'.")
+    url: str | None = None
+    affected_vulnerability_ids: list[str] = Field(default_factory=list)
+
+
+class Exploit(Entity):
+    """Public proof-of-exploit reference (Exploit-DB, Metasploit, public PoC)."""
+
+    kind: Literal[EntityKind.EXPLOIT] = EntityKind.EXPLOIT
+    exploit_id: str = Field(..., description="External id, e.g. 'EDB-50000'.")
+    source: str = Field(..., description="e.g. 'exploit-db', 'metasploit', 'nuclei'.")
+    url: str | None = None
+    affected_vulnerability_ids: list[str] = Field(default_factory=list)
+    weaponized: bool | None = Field(
+        default=None,
+        description="True when a working exploit module is known (e.g. Metasploit module).",
+    )
+
+
 class VexStatement(Entity):
     """A VEX (Vulnerability Exploitability eXchange) statement.
 
@@ -375,6 +502,13 @@ ENTITY_KIND_TO_CLASS: dict[EntityKind, type[Entity]] = {
     EntityKind.ENVIRONMENT: EnvironmentEntity,
     EntityKind.EXPOSURE: Exposure,
     EntityKind.VEX: VexStatement,
+    EntityKind.SBOM: Sbom,
+    EntityKind.IMAGE: Image,
+    EntityKind.LAYER: Layer,
+    EntityKind.REGISTRY: Registry,
+    EntityKind.ATTESTATION: Attestation,
+    EntityKind.ADVISORY: Advisory,
+    EntityKind.EXPLOIT: Exploit,
 }
 
 

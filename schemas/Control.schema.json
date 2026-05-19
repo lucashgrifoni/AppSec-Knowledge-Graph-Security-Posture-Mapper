@@ -79,6 +79,19 @@
       "title": "Covers Application Ids",
       "type": "array"
     },
+    "cre_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional OpenCRE (Common Requirement Enumeration) identifier - opaque hash, e.g. '764-507' - that links this control to ASVS / NIST / ISO / OWASP via the OpenCRE catalog (https://opencre.org/).",
+      "title": "Cre Id"
+    },
     "description": {
       "anyOf": [
         {
@@ -95,6 +108,17 @@
       "default": true,
       "title": "Enforced",
       "type": "boolean"
+    },
+    "framework_mappings": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "description": "Per-framework identifiers crosswalked via OpenCRE. Keys come from `ComplianceFramework` enum values; values are framework-native IDs (e.g. 'V14.2.1' for OWASP ASVS, 'SI-2' for NIST 800-53).",
+      "title": "Framework Mappings",
+      "type": "object"
     },
     "id": {
       "description": "Stable canonical identifier.",

@@ -1,0 +1,6 @@
+repository_id,repository_name,owner_id,application_id,url,default_branch
+repo:payments-api,payments-api,owner:payments-team,app:payments-api,https://example.internal/payments/payments-api,main
+repo:admin-portal,admin-portal,owner:platform-team,app:admin-portal,https://example.internal/platform/admin-portal,main
+repo:marketing-site,marketing-site,owner:marketing-team,app:marketing-site,https://example.internal/marketing/marketing-site,main
+repo:legacy-docs,legacy-docs,,,https://example.internal/sandbox/legacy-docs,master
+repo:internal-scripts,internal-scripts,owner:nonexistent-team,,https://example.internal/sandbox/internal-scripts,main

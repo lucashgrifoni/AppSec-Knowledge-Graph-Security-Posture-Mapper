@@ -1,0 +1,6 @@
+dependency_id,package,version,vulnerabilities,max_severity,applications_reached,applications
+dep:pkg:pypi/lodash-compat@4.17.15,lodash-compat,4.17.15,vuln:CVE-2022-98765,critical,2,"app:marketing-site,app:payments-api"
+dep:pkg:maven/org.example.log/log4j-compat@2.14.1,log4j-compat,2.14.1,vuln:CVE-2021-44999,critical,1,app:payments-api
+dep:pkg:pypi/sqlalchemy@2.0.23,sqlalchemy,2.0.23,vuln:GHSA-mph7-4cmf-6xqc,high,1,app:payments-api
+dep:pkg:npm/jquery@3.5.0,jquery,3.5.0,vuln:CVE-2020-11023,medium,1,app:marketing-site
+dep:pkg:pypi/requests@2.31.0,requests,2.31.0,vuln:GHSA-pq56-vrp4-9rgr,medium,1,app:payments-api

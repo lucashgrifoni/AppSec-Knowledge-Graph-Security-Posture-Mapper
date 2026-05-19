@@ -16,7 +16,9 @@
         "internal",
         "internet_facing",
         "partner",
-        "air_gapped"
+        "air_gapped",
+        "vpn_only",
+        "private_link"
       ],
       "title": "ExposureType",
       "type": "string"

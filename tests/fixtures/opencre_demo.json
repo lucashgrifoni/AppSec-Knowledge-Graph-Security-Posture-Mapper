@@ -1,0 +1,22 @@
+{
+  "version": "2026.05",
+  "cres": [
+    {
+      "id": "764-507",
+      "name": "Validate input from untrusted sources",
+      "frameworks": {
+        "owasp_asvs": ["V5.1.3"],
+        "nist_800_53": ["SI-10"],
+        "iso_27001": ["A.14.2.5"]
+      }
+    },
+    {
+      "id": "857-241",
+      "name": "Use cryptographically secure password storage",
+      "frameworks": {
+        "owasp_asvs": ["V2.4.1"],
+        "nist_800_53": ["IA-5"]
+      }
+    }
+  ]
+}

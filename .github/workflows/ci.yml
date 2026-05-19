@@ -42,7 +42,7 @@ jobs:
         run: python -m ruff format --check .
 
       - name: Tests
-        run: python -m pytest --cov=appsec_kg --cov-report=xml --cov-report=term-missing
+        run: python -m pytest --cov=appsec_kg --cov-report=xml --cov-report=term-missing --cov-fail-under=80
 
       - name: JSON Schemas not stale
         run: |

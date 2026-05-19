@@ -16,7 +16,9 @@
         "dev",
         "staging",
         "production",
-        "sandbox"
+        "sandbox",
+        "qa",
+        "dr"
       ],
       "title": "Environment",
       "type": "string"

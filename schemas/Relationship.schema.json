@@ -85,7 +85,16 @@
         "release_of_app",
         "release_has_evidence",
         "vex_affects_vulnerability",
-        "vex_affects_finding"
+        "vex_affects_finding",
+        "sbom_describes_artifact",
+        "sbom_has_dependency",
+        "image_has_layer",
+        "image_stored_in_registry",
+        "image_has_sbom",
+        "artifact_has_attestation",
+        "attestation_for_pipeline",
+        "advisory_affects_vulnerability",
+        "exploit_for_vulnerability"
       ],
       "title": "RelationshipType",
       "type": "string"

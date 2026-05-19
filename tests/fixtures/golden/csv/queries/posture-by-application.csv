@@ -1,0 +1,4 @@
+application_id,application_name,criticality,exposure,open_findings,critical_findings,vulnerable_deps,has_threat_model,has_sbom_pipeline
+app:payments-api,Payments API,high,internet_facing,1,1,4,yes,yes
+app:admin-portal,Admin Portal,high,internal,1,0,0,no,no
+app:marketing-site,Marketing Site,medium,internet_facing,1,0,2,no,yes

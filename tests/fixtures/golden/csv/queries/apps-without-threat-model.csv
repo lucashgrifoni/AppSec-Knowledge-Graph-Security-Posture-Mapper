@@ -1,0 +1,3 @@
+application_id,application_name,criticality,exposure,threat_model_required
+app:admin-portal,Admin Portal,high,internal,yes
+app:marketing-site,Marketing Site,medium,internet_facing,no

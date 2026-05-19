@@ -60,9 +60,8 @@ def test_csv_export_writes_all_expected_files(tmp_path: Path) -> None:
     queries_dir = tmp_path / "queries"
     assert queries_dir.is_dir()
     query_files = list(queries_dir.glob("*.csv"))
-    # One CSV per query in the catalog. P0-01 added `epss-prioritized-findings`,
-    # P0-02 added `kev-exposed-applications`, P0-03 added `vex-suppressed-vulnerabilities`.
-    assert len(query_files) == 13
+    # One CSV per query in the catalog. P0 added 3 queries; P1-09 added 9 more.
+    assert len(query_files) == 22
 
 
 def test_csv_files_have_headers(tmp_path: Path) -> None:

@@ -4,7 +4,29 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 
 ## [Unreleased]
 
-### Added
+### Added (0.3.0 cycle - P1 batch, 18 items in cenario completo)
+
+- **P1-21 enums**: `ReachabilityState`, `SsvcDecision`, `ComplianceFramework`; expanded `Environment` (qa, dr) and `ExposureType` (vpn_only, private_link).
+- **P1-19 coverage gate**: CI now fails when total coverage drops below 80% (`pytest --cov-fail-under=80`). Added `tests/integration/test_cli_smoke.py` covering every CLI command.
+- **P1-15 pre-commit hooks**: `.pre-commit-config.yaml` wires ruff, gitleaks, file-hygiene hooks, plus a local hook that regenerates JSON Schemas when domain modules change.
+- **P1-14 Dependabot**: `.github/dependabot.yml` for `pip` and `github-actions` on a weekly schedule.
+- **P1-13 self-scan**: `.github/workflows/codeql.yml` runs CodeQL `security-and-quality` queries on push/PR/weekly.
+- **P1-12 self-SBOM**: `.github/workflows/release-sbom.yml` generates `appsec-kg.cyclonedx.json` and attaches it to every GitHub Release.
+- **P1-04 CVSS numerico**: `cvss_base`, `cvss_vector`, `cvss_version` on both `Vulnerability` and `Finding`. SARIF/OSV/Trivy/Grype/Dependabot parsers now populate them when source emits a numeric base score.
+- **P1-02 SPDX parser**: `infrastructure/parsers/spdx_parser.py` reads SPDX 2.3 and 3.0 JSON SBOMs from `sbom/*.spdx.json`, correlating packages via purl or `ecosystem:name@version`.
+- **P1-01 scanner parsers**: native ingestion for Trivy JSON (`*.trivy.json`), Grype JSON (`*.grype.json`), gitleaks JSON (`*.gitleaks.json`), and GitHub Dependabot alerts JSON (`*.dependabot.json`). Each parser emits `Vulnerability` + `Finding` entities and wires `DEPENDENCY_HAS_VULNERABILITY` when the package matches an SBOM-known dependency.
+- **P1-07 external config**: `appsec-kg.config.yaml` validated by `domain/config.py` (Pydantic `extra="forbid"`). Carries scoring weights, caps, bonuses, EPSS thresholds, required control families per criticality. Loading is opt-in; defaults preserve current behaviour.
+- **P1-08 supply chain entities**: new `EntityKind` values `SBOM`, `IMAGE`, `LAYER`, `REGISTRY`, `ATTESTATION`, `ADVISORY`, `EXPLOIT` with matching Pydantic models. New relationship types `SBOM_DESCRIBES_ARTIFACT`, `IMAGE_HAS_LAYER`, `IMAGE_STORED_IN_REGISTRY`, `IMAGE_HAS_SBOM`, `ARTIFACT_HAS_ATTESTATION`, `ATTESTATION_FOR_PIPELINE`, `ADVISORY_AFFECTS_VULNERABILITY`, `EXPLOIT_FOR_VULNERABILITY`.
+- **P1-05 plugin entry points**: `appsec_kg.plugins` discovers third-party parsers (`appsec_kg.parsers`), queries (`appsec_kg.queries`), and scoring rules (`appsec_kg.scoring_rules`) via Python `entry_points`. Built-ins remain hardcoded for predictability; plugin failures are logged but never fatal.
+- **P1-09 extended query catalog (9 new)**: `top-blast-radius-dependencies`, `secrets-active-in-default-branch`, `iac-misconfig-in-internet-facing`, `pipelines-without-slsa-attestation`, `controls-without-evidence`, `coverage-by-team`, `applications-with-stale-threat-model`, `exceptions-without-approver`, `releases-shipped-with-expired-controls`.
+- **P1-16 `appsec-kg explain` (killer feature)**: drill-down over a single entity showing payload, inbound/outbound edges, and, for applications, every `ScoreFactor` with evidence. Outputs Markdown or JSON.
+- **P1-10 HTML report**: `appsec-kg report --format html` writes a self-contained `report.html` with sortable tables (inline CSS+JS, no external assets).
+- **P1-11 SVG badge**: `appsec-kg badge graph.json --out badge.svg` produces a Shields-style flat badge from the worst grade across applications, ready to paste into a README.
+- **P1-20 OpenCRE integration (major differentiator)**: `Control` gains `cre_id` and `framework_mappings`; new `appsec-kg ingest --opencre-cache <path>` crosswalks controls to ASVS, NIST 800-53, ISO 27001 and other frameworks via an offline OpenCRE snapshot.
+- **P1-18 snapshot tests**: `tests/integration/test_snapshots.py` pins the Markdown report and the full CSV bundle to golden fixtures under `tests/fixtures/golden/`. Volatile timestamps are stripped for comparison.
+
+### Added (0.2.0)
+
 - OSS governance files: `LICENSE` (MIT), `SECURITY.md` (responsible disclosure), `CODEOWNERS`, `CONTRIBUTING.md`.
 - GitHub issue templates (`bug_report`, `feature_request`, `security_issue`) and PR template under `.github/`.
 - GitHub Actions CI workflow (`.github/workflows/ci.yml`) running pytest with coverage, ruff lint/format, and smoke ingest of the demo workspace on Python 3.12 and 3.13.

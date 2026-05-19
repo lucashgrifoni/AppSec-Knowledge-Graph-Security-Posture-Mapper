@@ -1,0 +1,6 @@
+dependency_id,package_name,version,ecosystem,purl,direct
+dep:pkg:pypi/lodash-compat@4.17.15,lodash-compat,4.17.15,pypi,pkg:pypi/lodash-compat@4.17.15,yes
+dep:pkg:npm/jquery@3.5.0,jquery,3.5.0,npm,pkg:npm/jquery@3.5.0,yes
+dep:pkg:pypi/requests@2.31.0,requests,2.31.0,pypi,pkg:pypi/requests@2.31.0,yes
+dep:pkg:maven/org.example.log/log4j-compat@2.14.1,log4j-compat,2.14.1,maven,pkg:maven/org.example.log/log4j-compat@2.14.1,yes
+dep:pkg:pypi/sqlalchemy@2.0.23,sqlalchemy,2.0.23,pypi,pkg:pypi/sqlalchemy@2.0.23,yes

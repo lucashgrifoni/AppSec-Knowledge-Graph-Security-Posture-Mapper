@@ -21,6 +21,7 @@ from appsec_kg.domain.entities import (
     Vulnerability,
 )
 from appsec_kg.domain.enums import (
+    SEVERITY_ORDER,
     Criticality,
     EntityKind,
     ExceptionStatus,
@@ -418,6 +419,321 @@ def _q_release_readiness_gaps(graph: SecurityGraph) -> list[QueryRow]:
     return rows
 
 
+def _q_top_blast_radius_dependencies(graph: SecurityGraph) -> list[QueryRow]:
+    """Vulnerable dependencies ranked by the number of applications they reach."""
+    rows: list[QueryRow] = []
+    for dep in _entities(graph, EntityKind.DEPENDENCY):
+        if not isinstance(dep, Dependency):
+            continue
+        vuln_ids: list[str] = []
+        max_severity = Severity.INFO
+        for edge in graph.outgoing(dep.id, RelationshipType.DEPENDENCY_HAS_VULNERABILITY):
+            vuln = graph.entity(edge.target_id)
+            if isinstance(vuln, Vulnerability):
+                vuln_ids.append(vuln.id)
+                if SEVERITY_ORDER[vuln.severity] > SEVERITY_ORDER[max_severity]:
+                    max_severity = vuln.severity
+        if not vuln_ids:
+            continue
+        apps = _apps_of_repo_or_dep(graph, dep.id)
+        if not apps:
+            continue
+        rows.append(
+            {
+                "dependency_id": dep.id,
+                "package": dep.package_name,
+                "version": dep.version,
+                "vulnerabilities": ",".join(sorted(vuln_ids)),
+                "max_severity": max_severity.value,
+                "applications_reached": len(apps),
+                "applications": ",".join(sorted(apps)),
+            }
+        )
+    rows.sort(
+        key=lambda r: (
+            -int(r["applications_reached"]),
+            -SEVERITY_ORDER[Severity(r["max_severity"])],
+            r["dependency_id"],
+        ),
+    )
+    return rows
+
+
+def _q_secrets_active_in_default_branch(graph: SecurityGraph) -> list[QueryRow]:
+    """Open gitleaks/secret-scan findings on the repository's default branch."""
+    rows: list[QueryRow] = []
+    for finding in _entities(graph, EntityKind.FINDING):
+        if not isinstance(finding, Finding):
+            continue
+        if finding.tool not in ("gitleaks", "secret-scanning", "github-secret-scanning"):
+            continue
+        if finding.finding_status is FindingStatus.RESOLVED:
+            continue
+        repo = graph.entity(finding.repository_id) if finding.repository_id else None
+        rows.append(
+            {
+                "finding_id": finding.id,
+                "rule_id": finding.rule_id or "",
+                "tool": finding.tool,
+                "repository_id": finding.repository_id or "",
+                "default_branch": getattr(repo, "default_branch", "main")
+                if isinstance(repo, Repository)
+                else "main",
+                "location": finding.location or "",
+                "severity": finding.severity.value,
+            }
+        )
+    rows.sort(key=lambda r: (r["repository_id"], r["location"]))
+    return rows
+
+
+def _q_iac_misconfig_in_internet_facing(graph: SecurityGraph) -> list[QueryRow]:
+    """IaC misconfiguration findings (Checkov/tfsec/Trivy IaC) on internet-facing apps."""
+    iac_tools = {"checkov", "tfsec", "trivy-iac", "kubelinter", "kics"}
+    rows: list[QueryRow] = []
+    for finding in _entities(graph, EntityKind.FINDING):
+        if not isinstance(finding, Finding):
+            continue
+        if finding.tool.lower() not in iac_tools:
+            continue
+        if finding.finding_status is FindingStatus.RESOLVED:
+            continue
+        if not finding.application_id:
+            continue
+        app = graph.entity(finding.application_id)
+        if not isinstance(app, Application) or app.exposure is not ExposureType.INTERNET_FACING:
+            continue
+        rows.append(
+            {
+                "finding_id": finding.id,
+                "rule_id": finding.rule_id or "",
+                "tool": finding.tool,
+                "application_id": app.id,
+                "application_name": app.name,
+                "location": finding.location or "",
+                "severity": finding.severity.value,
+            }
+        )
+    rows.sort(key=lambda r: (r["application_id"], r["severity"], r["finding_id"]))
+    return rows
+
+
+def _q_pipelines_without_slsa_attestation(graph: SecurityGraph) -> list[QueryRow]:
+    """Pipelines that produced an artifact but no SLSA-style attestation."""
+    pipelines_with_attestation: set[str] = set()
+    for att_edge in graph.relationships.values():
+        if att_edge.type is RelationshipType.ATTESTATION_FOR_PIPELINE:
+            pipelines_with_attestation.add(att_edge.target_id)
+    rows: list[QueryRow] = []
+    for pipeline in _entities(graph, EntityKind.PIPELINE):
+        if not isinstance(pipeline, Pipeline):
+            continue
+        if pipeline.id in pipelines_with_attestation:
+            continue
+        # Only flag pipelines that produced something (otherwise nothing to attest).
+        produced = any(
+            edge.type is RelationshipType.PIPELINE_PRODUCES_ARTIFACT
+            for edge in graph.outgoing(pipeline.id, RelationshipType.PIPELINE_PRODUCES_ARTIFACT)
+        )
+        if not produced:
+            continue
+        rows.append(
+            {
+                "pipeline_id": pipeline.id,
+                "pipeline_name": pipeline.name,
+                "repository_id": pipeline.repository_id,
+                "platform": pipeline.platform,
+            }
+        )
+    rows.sort(key=lambda r: r["pipeline_id"])
+    return rows
+
+
+def _q_controls_without_evidence(graph: SecurityGraph) -> list[QueryRow]:
+    """Enforced controls with no evidence reference attached to any release."""
+    controls_with_evidence: set[str] = set()
+    for release in _entities(graph, EntityKind.RELEASE):
+        if not isinstance(release, Release):
+            continue
+        for ev_id in release.evidence_ids:
+            ev = graph.entity(ev_id)
+            if ev is None:
+                continue
+            # Soft heuristic: when a release ships at least one piece of evidence,
+            # the controls it covers are deemed "evidenced".
+            for app_edge in graph.incoming(
+                release.application_id, RelationshipType.CONTROL_COVERS_APP
+            ):
+                ctrl = graph.entity(app_edge.source_id)
+                if isinstance(ctrl, Control):
+                    controls_with_evidence.add(ctrl.id)
+    rows: list[QueryRow] = []
+    for control in _entities(graph, EntityKind.CONTROL):
+        if not isinstance(control, Control) or not control.enforced:
+            continue
+        if control.id in controls_with_evidence:
+            continue
+        rows.append(
+            {
+                "control_id": control.id,
+                "control_family": control.control_family,
+                "covers_applications": ",".join(control.covers_application_ids),
+            }
+        )
+    rows.sort(key=lambda r: r["control_id"])
+    return rows
+
+
+def _q_coverage_by_team(graph: SecurityGraph) -> list[QueryRow]:
+    """Control-family coverage per owner/team."""
+    owner_to_apps: dict[str, list[Application]] = {}
+    for app in _entities(graph, EntityKind.APPLICATION):
+        if not isinstance(app, Application) or not app.owner_id:
+            continue
+        owner_to_apps.setdefault(app.owner_id, []).append(app)
+
+    rows: list[QueryRow] = []
+    for owner_id, apps in owner_to_apps.items():
+        owner = graph.entity(owner_id)
+        team_name = getattr(owner, "team", owner_id)
+        # Count covered/required across all apps belonging to the team.
+        total_required = 0
+        total_covered = 0
+        missing: set[str] = set()
+        for app in apps:
+            required = _q_apps_without_threat_model.__module__  # placeholder no-op
+            # Re-use the helper logic: control families required come from the same
+            # mapping the scorer uses.
+            from appsec_kg.application.scoring_service import _required_control_families
+
+            req_families = _required_control_families(app.criticality)
+            total_required += len(req_families)
+            covered = set()
+            for ctrl_edge in graph.incoming(app.id, RelationshipType.CONTROL_COVERS_APP):
+                ctrl = graph.entity(ctrl_edge.source_id)
+                if isinstance(ctrl, Control) and ctrl.enforced:
+                    covered.add(ctrl.control_family)
+            matched = [fam for fam in req_families if fam in covered]
+            total_covered += len(matched)
+            missing.update(fam for fam in req_families if fam not in covered)
+            _ = required  # silence unused warning
+        pct = int(round((total_covered / total_required) * 100)) if total_required else 100
+        rows.append(
+            {
+                "owner_id": owner_id,
+                "team": team_name,
+                "applications": len(apps),
+                "required_total": total_required,
+                "covered_total": total_covered,
+                "coverage_pct": pct,
+                "missing_families": ",".join(sorted(missing)),
+            }
+        )
+    rows.sort(key=lambda r: (-r["coverage_pct"], r["owner_id"]))
+    return rows
+
+
+def _q_applications_with_stale_threat_model(graph: SecurityGraph) -> list[QueryRow]:
+    """Applications whose threat model has not been reviewed in the last 365 days."""
+    now = datetime.now(UTC)
+    stale_threshold_days = 365
+    rows: list[QueryRow] = []
+    for tm in _entities(graph, EntityKind.THREAT_MODEL):
+        if not isinstance(tm, ThreatModel):
+            continue
+        if tm.last_reviewed_at is None:
+            stale_days = None
+            stale = True
+        else:
+            stale_days = (now - tm.last_reviewed_at).days
+            stale = stale_days > stale_threshold_days
+        if not stale:
+            continue
+        app = graph.entity(tm.application_id)
+        rows.append(
+            {
+                "threat_model_id": tm.id,
+                "application_id": tm.application_id,
+                "application_name": getattr(app, "name", tm.application_id),
+                "methodology": tm.methodology,
+                "last_reviewed_at": tm.last_reviewed_at.date().isoformat()
+                if tm.last_reviewed_at
+                else "",
+                "days_since_review": stale_days if stale_days is not None else -1,
+            }
+        )
+    rows.sort(key=lambda r: (-(r["days_since_review"] or 0), r["application_id"]))
+    return rows
+
+
+def _q_exceptions_without_approver(graph: SecurityGraph) -> list[QueryRow]:
+    """Active exceptions that carry no approver."""
+    rows: list[QueryRow] = []
+    for exc in _entities(graph, EntityKind.EXCEPTION):
+        if not isinstance(exc, ExceptionRecord):
+            continue
+        if exc.exception_status is not ExceptionStatus.ACTIVE:
+            continue
+        if exc.approver and exc.approver.strip():
+            continue
+        rows.append(
+            {
+                "exception_id": exc.id,
+                "name": exc.name,
+                "finding_ids": ",".join(exc.finding_ids),
+                "control_ids": ",".join(exc.control_ids),
+                "expires_at": exc.expires_at.date().isoformat() if exc.expires_at else "",
+            }
+        )
+    rows.sort(key=lambda r: r["exception_id"])
+    return rows
+
+
+def _q_releases_shipped_with_expired_controls(graph: SecurityGraph) -> list[QueryRow]:
+    """Releases for applications that have an expired exception still active at the time."""
+    now = datetime.now(UTC)
+    rows: list[QueryRow] = []
+    for release in _entities(graph, EntityKind.RELEASE):
+        if not isinstance(release, Release):
+            continue
+        for exc in _entities(graph, EntityKind.EXCEPTION):
+            if not isinstance(exc, ExceptionRecord):
+                continue
+            if exc.exception_status is not ExceptionStatus.EXPIRED and not (
+                exc.expires_at and exc.expires_at <= now
+            ):
+                continue
+            # Tie exception back to release via its application via finding ids.
+            for app_edge in graph.outgoing(
+                release.application_id, RelationshipType.APP_HAS_FINDING
+            ):
+                finding_id = app_edge.target_id
+                if finding_id in exc.finding_ids:
+                    rows.append(
+                        {
+                            "release_id": release.id,
+                            "application_id": release.application_id,
+                            "version": release.version,
+                            "exception_id": exc.id,
+                            "expires_at": exc.expires_at.date().isoformat()
+                            if exc.expires_at
+                            else "",
+                        }
+                    )
+                    break
+    # Deduplicate (release_id, exception_id) pairs.
+    seen: set[tuple[str, str]] = set()
+    unique_rows: list[QueryRow] = []
+    for row in rows:
+        key = (row["release_id"], row["exception_id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_rows.append(row)
+    unique_rows.sort(key=lambda r: (r["release_id"], r["exception_id"]))
+    return unique_rows
+
+
 def _q_vex_suppressed_vulnerabilities(graph: SecurityGraph) -> list[QueryRow]:
     """All vulnerabilities currently suppressed by a `not_affected` or `fixed` VEX statement."""
     rows: list[QueryRow] = []
@@ -688,6 +1004,119 @@ QUERY_CATALOG: dict[str, QueryDefinition] = {
         severity=Severity.HIGH,
         runner=_q_release_readiness_gaps,
     ),
+    "top-blast-radius-dependencies": QueryDefinition(
+        name="top-blast-radius-dependencies",
+        description="Vulnerable dependencies ranked by how many applications they reach.",
+        columns=[
+            "dependency_id",
+            "package",
+            "version",
+            "vulnerabilities",
+            "max_severity",
+            "applications_reached",
+            "applications",
+        ],
+        severity=Severity.HIGH,
+        runner=_q_top_blast_radius_dependencies,
+    ),
+    "secrets-active-in-default-branch": QueryDefinition(
+        name="secrets-active-in-default-branch",
+        description="Open secret-scan findings on repositories' default branches.",
+        columns=[
+            "finding_id",
+            "rule_id",
+            "tool",
+            "repository_id",
+            "default_branch",
+            "location",
+            "severity",
+        ],
+        severity=Severity.HIGH,
+        runner=_q_secrets_active_in_default_branch,
+    ),
+    "iac-misconfig-in-internet-facing": QueryDefinition(
+        name="iac-misconfig-in-internet-facing",
+        description="IaC misconfiguration findings reported on internet-facing applications.",
+        columns=[
+            "finding_id",
+            "rule_id",
+            "tool",
+            "application_id",
+            "application_name",
+            "location",
+            "severity",
+        ],
+        severity=Severity.HIGH,
+        runner=_q_iac_misconfig_in_internet_facing,
+    ),
+    "pipelines-without-slsa-attestation": QueryDefinition(
+        name="pipelines-without-slsa-attestation",
+        description="Pipelines that shipped an artifact without producing a SLSA-style attestation.",
+        columns=[
+            "pipeline_id",
+            "pipeline_name",
+            "repository_id",
+            "platform",
+        ],
+        severity=Severity.MEDIUM,
+        runner=_q_pipelines_without_slsa_attestation,
+    ),
+    "controls-without-evidence": QueryDefinition(
+        name="controls-without-evidence",
+        description="Enforced controls that have no evidence attached to any release.",
+        columns=["control_id", "control_family", "covers_applications"],
+        severity=Severity.MEDIUM,
+        runner=_q_controls_without_evidence,
+    ),
+    "coverage-by-team": QueryDefinition(
+        name="coverage-by-team",
+        description="Aggregated control-family coverage percentage per owner/team.",
+        columns=[
+            "owner_id",
+            "team",
+            "applications",
+            "required_total",
+            "covered_total",
+            "coverage_pct",
+            "missing_families",
+        ],
+        severity=Severity.MEDIUM,
+        runner=_q_coverage_by_team,
+    ),
+    "applications-with-stale-threat-model": QueryDefinition(
+        name="applications-with-stale-threat-model",
+        description="Applications whose threat model has not been reviewed in over 365 days.",
+        columns=[
+            "threat_model_id",
+            "application_id",
+            "application_name",
+            "methodology",
+            "last_reviewed_at",
+            "days_since_review",
+        ],
+        severity=Severity.MEDIUM,
+        runner=_q_applications_with_stale_threat_model,
+    ),
+    "exceptions-without-approver": QueryDefinition(
+        name="exceptions-without-approver",
+        description="Active exceptions registered without an approver.",
+        columns=["exception_id", "name", "finding_ids", "control_ids", "expires_at"],
+        severity=Severity.MEDIUM,
+        runner=_q_exceptions_without_approver,
+    ),
+    "releases-shipped-with-expired-controls": QueryDefinition(
+        name="releases-shipped-with-expired-controls",
+        description="Releases for applications still tied to an expired exception.",
+        columns=[
+            "release_id",
+            "application_id",
+            "version",
+            "exception_id",
+            "expires_at",
+        ],
+        severity=Severity.HIGH,
+        runner=_q_releases_shipped_with_expired_controls,
+    ),
     "vex-suppressed-vulnerabilities": QueryDefinition(
         name="vex-suppressed-vulnerabilities",
         description=(
@@ -752,4 +1181,15 @@ QUERY_CATALOG: dict[str, QueryDefinition] = {
 
 
 def list_queries() -> list[QueryDefinition]:
-    return sorted(QUERY_CATALOG.values(), key=lambda q: q.name)
+    """Return the active query catalog (built-ins + valid plugins) sorted by name."""
+    merged: dict[str, QueryDefinition] = dict(QUERY_CATALOG)
+    # Late import avoids a circular dependency at module load time.
+    try:
+        from appsec_kg.plugins import discover_queries
+
+        for name, obj in discover_queries().items():
+            if isinstance(obj, QueryDefinition):
+                merged.setdefault(name, obj)
+    except Exception:  # noqa: BLE001 - plugins must never break the catalog
+        pass
+    return sorted(merged.values(), key=lambda q: q.name)

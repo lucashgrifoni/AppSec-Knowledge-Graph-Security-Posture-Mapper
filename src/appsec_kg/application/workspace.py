@@ -83,6 +83,14 @@ class WorkspaceLayout:
             return []
         return sorted(p for p in self.sbom_dir.glob("*.cyclonedx.json") if p.is_file())
 
+    def spdx_files(self) -> list[Path]:
+        if not self.sbom_dir.is_dir():
+            return []
+        candidates = list(self.sbom_dir.glob("*.spdx.json")) + list(
+            self.sbom_dir.glob("*.spdx-3.json")
+        )
+        return sorted(p for p in candidates if p.is_file())
+
     @property
     def osv_dir(self) -> Path:
         return self.findings_dir / "osv"
@@ -101,6 +109,26 @@ class WorkspaceLayout:
             return []
         files = list(self.vex_dir.glob("*.vex.json")) + list(self.vex_dir.glob("*.openvex.json"))
         return sorted(p for p in files if p.is_file())
+
+    def trivy_files(self) -> list[Path]:
+        if not self.findings_dir.is_dir():
+            return []
+        return sorted(p for p in self.findings_dir.glob("*.trivy.json") if p.is_file())
+
+    def grype_files(self) -> list[Path]:
+        if not self.findings_dir.is_dir():
+            return []
+        return sorted(p for p in self.findings_dir.glob("*.grype.json") if p.is_file())
+
+    def gitleaks_files(self) -> list[Path]:
+        if not self.findings_dir.is_dir():
+            return []
+        return sorted(p for p in self.findings_dir.glob("*.gitleaks.json") if p.is_file())
+
+    def dependabot_files(self) -> list[Path]:
+        if not self.findings_dir.is_dir():
+            return []
+        return sorted(p for p in self.findings_dir.glob("*.dependabot.json") if p.is_file())
 
     def relative(self, path: Path) -> str:
         """Return ``path`` as a POSIX-style string relative to the workspace root."""

@@ -44,6 +44,8 @@ class Environment(StrEnum):
     STAGING = "staging"
     PRODUCTION = "production"
     SANDBOX = "sandbox"
+    QA = "qa"
+    DR = "dr"
 
 
 class ExposureType(StrEnum):
@@ -53,6 +55,8 @@ class ExposureType(StrEnum):
     INTERNET_FACING = "internet_facing"
     PARTNER = "partner"
     AIR_GAPPED = "air_gapped"
+    VPN_ONLY = "vpn_only"
+    PRIVATE_LINK = "private_link"
 
 
 class FindingStatus(StrEnum):
@@ -110,6 +114,15 @@ class RelationshipType(StrEnum):
     RELEASE_HAS_EVIDENCE = "release_has_evidence"
     VEX_AFFECTS_VULNERABILITY = "vex_affects_vulnerability"
     VEX_AFFECTS_FINDING = "vex_affects_finding"
+    SBOM_DESCRIBES_ARTIFACT = "sbom_describes_artifact"
+    SBOM_HAS_DEPENDENCY = "sbom_has_dependency"
+    IMAGE_HAS_LAYER = "image_has_layer"
+    IMAGE_STORED_IN_REGISTRY = "image_stored_in_registry"
+    IMAGE_HAS_SBOM = "image_has_sbom"
+    ARTIFACT_HAS_ATTESTATION = "artifact_has_attestation"
+    ATTESTATION_FOR_PIPELINE = "attestation_for_pipeline"
+    ADVISORY_AFFECTS_VULNERABILITY = "advisory_affects_vulnerability"
+    EXPLOIT_FOR_VULNERABILITY = "exploit_for_vulnerability"
 
 
 class EntityKind(StrEnum):
@@ -133,6 +146,13 @@ class EntityKind(StrEnum):
     ENVIRONMENT = "environment"
     EXPOSURE = "exposure"
     VEX = "vex"
+    SBOM = "sbom"
+    IMAGE = "image"
+    LAYER = "layer"
+    REGISTRY = "registry"
+    ATTESTATION = "attestation"
+    ADVISORY = "advisory"
+    EXPLOIT = "exploit"
 
 
 class VexState(StrEnum):
@@ -154,3 +174,44 @@ class VexJustification(StrEnum):
         "vulnerable_code_cannot_be_controlled_by_adversary"
     )
     INLINE_MITIGATIONS_ALREADY_EXIST = "inline_mitigations_already_exist"
+
+
+class ReachabilityState(StrEnum):
+    """Whether vulnerable code is actually reachable from an application's entry points.
+
+    Populated by reachability analysis (Semgrep Supply Chain, CodeQL paths, etc.).
+    Defaults to ``UNKNOWN`` when no analysis has run.
+    """
+
+    UNKNOWN = "unknown"
+    REACHABLE = "reachable"
+    NOT_REACHABLE = "not_reachable"
+
+
+class SsvcDecision(StrEnum):
+    """SSVC (CERT/CC Stakeholder-Specific Vulnerability Categorization) decision values.
+
+    See https://www.cisa.gov/stakeholder-specific-vulnerability-categorization-ssvc.
+    """
+
+    TRACK = "track"
+    TRACK_STAR = "track*"
+    ATTEND = "attend"
+    ACT = "act"
+
+
+class ComplianceFramework(StrEnum):
+    """Common compliance and security control frameworks used in posture mapping."""
+
+    OWASP_ASVS = "owasp_asvs"
+    OWASP_API = "owasp_api"
+    OWASP_MASVS = "owasp_masvs"
+    OWASP_LLM = "owasp_llm"
+    NIST_800_53 = "nist_800_53"
+    NIST_SSDF = "nist_ssdf"
+    NIST_CSF = "nist_csf"
+    ISO_27001 = "iso_27001"
+    SOC_2 = "soc_2"
+    PCI_DSS = "pci_dss"
+    CIS_CONTROLS = "cis_controls"
+    SLSA = "slsa"

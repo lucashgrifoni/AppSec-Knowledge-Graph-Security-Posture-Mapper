@@ -52,7 +52,9 @@ class DiffResult:
 
     def regressions(self) -> list[DiffEntry]:
         return [
-            entry for entry in self.entries if entry.severity in ("regression", "critical_regression")
+            entry
+            for entry in self.entries
+            if entry.severity in ("regression", "critical_regression")
         ]
 
     def has_regressions(self) -> bool:
@@ -155,9 +157,7 @@ class DiffService:
         self._diff_scores(base_graph, head_graph, result)
         return result
 
-    def _diff_nodes(
-        self, base: SecurityGraph, head: SecurityGraph, result: DiffResult
-    ) -> None:
+    def _diff_nodes(self, base: SecurityGraph, head: SecurityGraph, result: DiffResult) -> None:
         base_by_id = dict(base.entities)
         head_by_id = dict(head.entities)
         for entity_id in sorted(set(head_by_id) - set(base_by_id)):
@@ -176,7 +176,10 @@ class DiffService:
         for entity_id in sorted(set(base_by_id) - set(head_by_id)):
             entity = base_by_id[entity_id]
             severity = "info"
-            if isinstance(entity, Finding) and entity.severity in (Severity.CRITICAL, Severity.HIGH):
+            if isinstance(entity, Finding) and entity.severity in (
+                Severity.CRITICAL,
+                Severity.HIGH,
+            ):
                 # Treat a removed open critical/high finding as an improvement, not a regression.
                 severity = "info"
             result.entries.append(
@@ -215,9 +218,7 @@ class DiffService:
             return "critical_regression"
         return "info"
 
-    def _diff_edges(
-        self, base: SecurityGraph, head: SecurityGraph, result: DiffResult
-    ) -> None:
+    def _diff_edges(self, base: SecurityGraph, head: SecurityGraph, result: DiffResult) -> None:
         base_ids = set(base.relationships)
         head_ids = set(head.relationships)
         for edge_id in sorted(head_ids - base_ids):
@@ -239,9 +240,7 @@ class DiffService:
                 )
             )
 
-    def _diff_scores(
-        self, base: SecurityGraph, head: SecurityGraph, result: DiffResult
-    ) -> None:
+    def _diff_scores(self, base: SecurityGraph, head: SecurityGraph, result: DiffResult) -> None:
         base_scores = {s.application_id: s for s in self._scoring.score_applications(base)}
         head_scores = {s.application_id: s for s in self._scoring.score_applications(head)}
         for app_id in sorted(set(base_scores) | set(head_scores)):
@@ -259,7 +258,9 @@ class DiffService:
                 entry_severity = "regression"
             elif delta < 0:
                 entry_severity = "regression" if delta <= -3 else "info"
-            name = (after.application_name if after else (before.application_name if before else app_id))
+            name = (
+                after.application_name if after else (before.application_name if before else app_id)
+            )
             result.score_deltas.append(
                 {
                     "application_id": app_id,

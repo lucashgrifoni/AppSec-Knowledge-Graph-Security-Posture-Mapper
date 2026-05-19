@@ -71,9 +71,13 @@ def _cvss_score_from_vector(vector: str | None) -> float | None:
     return None  # Strict by default; numeric extraction is handled upstream.
 
 
-def _resolve_severity(entry: dict[str, Any]) -> tuple[Severity, float | None]:
-    """Return (severity_enum, cvss_score_if_known) for an OSV record."""
+def _resolve_severity(
+    entry: dict[str, Any],
+) -> tuple[Severity, float | None, str | None, str | None]:
+    """Return (severity_enum, cvss_score, cvss_vector, cvss_version) for an OSV record."""
     cvss_score: float | None = None
+    cvss_vector: str | None = None
+    cvss_version: str | None = None
     db = entry.get("database_specific") or {}
     raw_db_cvss = db.get("cvss") if isinstance(db, dict) else None
     if isinstance(raw_db_cvss, int | float):
@@ -85,18 +89,26 @@ def _resolve_severity(entry: dict[str, Any]) -> tuple[Severity, float | None]:
     for sev in entry.get("severity") or []:
         if not isinstance(sev, dict):
             continue
-        if sev.get("type") in ("CVSS_V3", "CVSS_V4"):
+        sev_type = sev.get("type")
+        if sev_type in ("CVSS_V3", "CVSS_V4"):
             value = sev.get("score")
             if isinstance(value, int | float):
                 cvss_score = float(value)
-            # Strings like CVSS:3.1/AV:N/AC:L/... are not numeric; ignore.
+            elif isinstance(value, str) and value.upper().startswith("CVSS:"):
+                cvss_vector = value
+                cvss_version = value.split("/", 1)[0].replace("CVSS:", "").strip() or None
             break
     if cvss_score is not None:
-        return _severity_from_cvss_score(cvss_score), cvss_score
+        return _severity_from_cvss_score(cvss_score), cvss_score, cvss_vector, cvss_version
     db_sev = db.get("severity") if isinstance(db, dict) else None
     if isinstance(db_sev, str):
-        return _SEVERITY_FALLBACK.get(db_sev.lower(), Severity.MEDIUM), None
-    return Severity.MEDIUM, None
+        return (
+            _SEVERITY_FALLBACK.get(db_sev.lower(), Severity.MEDIUM),
+            None,
+            cvss_vector,
+            cvss_version,
+        )
+    return Severity.MEDIUM, None, cvss_vector, cvss_version
 
 
 def _split_aliases(entry_id: str, aliases: list[str]) -> tuple[str | None, str | None]:
@@ -147,7 +159,7 @@ def parse_osv(path: Path, *, ingested_at: datetime, source_path: str) -> OsvResu
 
         aliases = [a for a in (record.get("aliases") or []) if isinstance(a, str)]
         cve_id, ghsa_id = _split_aliases(entry_id, aliases)
-        severity, _cvss = _resolve_severity(record)
+        severity, cvss_score, cvss_vector, cvss_version = _resolve_severity(record)
 
         published_at = parse_optional_datetime(record.get("published"), "published", path)
         summary = record.get("summary")
@@ -163,6 +175,9 @@ def parse_osv(path: Path, *, ingested_at: datetime, source_path: str) -> OsvResu
             severity=severity,
             published_at=published_at,
             summary=summary,
+            cvss_base=cvss_score,
+            cvss_vector=cvss_vector,
+            cvss_version=cvss_version,
             provenance=provenance,
         )
         result.vulnerabilities.append(vulnerability)

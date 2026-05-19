@@ -1,0 +1,6 @@
+vulnerability_id,cve_id,ghsa_id,severity,cwe_ids,summary
+vuln:CVE-2020-11023,CVE-2020-11023,,medium,CWE-79,Synthetic XSS issue in jquery 3.5.0. Medium severity.
+vuln:CVE-2021-44999,CVE-2021-44999,,critical,CWE-502,Synthetic critical RCE in log4j-compat used to demonstrate the internet-facing-critical-dependencies query.
+vuln:CVE-2022-98765,CVE-2022-98765,,critical,CWE-1321,Synthetic prototype-pollution in lodash-compat. Demonstrates shared-vulnerable-dependencies across apps.
+vuln:GHSA-pq56-vrp4-9rgr,CVE-2024-37891,GHSA-pq56-vrp4-9rgr,medium,,urllib3 leaks proxy authorization on redirect
+vuln:GHSA-mph7-4cmf-6xqc,CVE-2024-3094,GHSA-mph7-4cmf-6xqc,high,,Demo OSV entry for sqlalchemy linkage

@@ -128,6 +128,10 @@ def parse_sarif(
                 sarif_partial_fingerprints=result.get("partialFingerprints"),
             )
             finding_id = f"finding:{fingerprint}"
+            cvss_vector = properties.get("cvss_vector") or rule_properties.get("cvss_vector")
+            cvss_version = None
+            if isinstance(cvss_vector, str) and cvss_vector.upper().startswith("CVSS:"):
+                cvss_version = cvss_vector.split("/", 1)[0].replace("CVSS:", "").strip() or None
             findings.append(
                 Finding(
                     id=finding_id,
@@ -142,6 +146,9 @@ def parse_sarif(
                     fingerprint=fingerprint,
                     first_seen_at=ingested_at,
                     last_seen_at=ingested_at,
+                    cvss_base=cvss,
+                    cvss_vector=cvss_vector if isinstance(cvss_vector, str) else None,
+                    cvss_version=cvss_version,
                     application_id=properties.get("application_id"),
                     repository_id=properties.get("repository_id"),
                     pipeline_id=properties.get("pipeline_id"),

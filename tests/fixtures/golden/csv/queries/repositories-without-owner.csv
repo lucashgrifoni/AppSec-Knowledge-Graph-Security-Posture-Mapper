@@ -1,0 +1,3 @@
+repository_id,repository_name,application_id,issue
+repo:internal-scripts,internal-scripts,,owner_id 'owner:nonexistent-team' does not resolve
+repo:legacy-docs,legacy-docs,,no owner_id declared

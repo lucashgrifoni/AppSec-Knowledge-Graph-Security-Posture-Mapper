@@ -1,0 +1,4 @@
+application_id,application_name,criticality,exposure,owner_id,business_unit,environments
+app:payments-api,Payments API,high,internet_facing,owner:payments-team,finance,"production,staging"
+app:admin-portal,Admin Portal,high,internal,owner:platform-team,platform,production
+app:marketing-site,Marketing Site,medium,internet_facing,owner:marketing-team,marketing,production

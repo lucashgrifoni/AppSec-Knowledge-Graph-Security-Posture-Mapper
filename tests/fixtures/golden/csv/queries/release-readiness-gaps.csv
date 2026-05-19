@@ -1,0 +1,3 @@
+release_id,application_id,version,criticality,required_evidence,missing_evidence
+release:admin-portal:1.0.0,app:admin-portal,1.0.0,high,"sbom,sast-report,threat-model","sbom,threat-model"
+release:marketing-site:3.1.0,app:marketing-site,3.1.0,medium,"sbom,sast-report","sbom,sast-report"

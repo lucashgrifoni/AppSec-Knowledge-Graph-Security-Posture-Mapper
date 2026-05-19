@@ -104,6 +104,47 @@
       "$ref": "#/$defs/ConfidenceLevel",
       "default": "high"
     },
+    "cvss_base": {
+      "anyOf": [
+        {
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "CVSS base score (3.x/4.0), when carried by the scanner output.",
+      "title": "Cvss Base"
+    },
+    "cvss_vector": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "CVSS vector string, when carried by the scanner output.",
+      "title": "Cvss Vector"
+    },
+    "cvss_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "CVSS version that produced the vector.",
+      "title": "Cvss Version"
+    },
     "dependency_id": {
       "anyOf": [
         {

@@ -1,0 +1,4 @@
+application_id,application_name,criticality,required,covered,missing,coverage_pct
+app:admin-portal,Admin Portal,high,"SAST,SCA,Secrets,ThreatModel","SAST,SCA","Secrets,ThreatModel",50.0
+app:marketing-site,Marketing Site,medium,"SAST,SCA",SAST,SCA,50.0
+app:payments-api,Payments API,high,"SAST,SCA,Secrets,ThreatModel","SAST,SCA,Secrets,ThreatModel",,100.0

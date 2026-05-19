@@ -1,0 +1,2 @@
+dependency_id,package,version,vulnerabilities,max_severity,applications,application_count
+dep:pkg:pypi/lodash-compat@4.17.15,lodash-compat,4.17.15,vuln:CVE-2022-98765,critical,"app:marketing-site,app:payments-api",2

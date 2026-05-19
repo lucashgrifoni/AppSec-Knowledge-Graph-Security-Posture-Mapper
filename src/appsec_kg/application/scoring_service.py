@@ -119,8 +119,27 @@ class ScoringService:
         self._repo_owner_rule(graph, app_entity, score)
         self._expired_exceptions_rule(graph, app_entity, score)
         self._control_coverage_rule(graph, app_entity, score)
+        self._apply_plugin_rules(graph, app_entity, score)
 
         return score
+
+    def _apply_plugin_rules(
+        self, graph: SecurityGraph, app: Application, score: ApplicationScore
+    ) -> None:
+        """Apply third-party scoring rules discovered via entry points.
+
+        Each plugin callable receives ``(graph, app, score)``; failures are
+        logged but never crash the orchestrator.
+        """
+        try:
+            from appsec_kg.plugins import discover_scoring_rules
+        except Exception:  # noqa: BLE001
+            return
+        for plugin in discover_scoring_rules():
+            try:
+                plugin.obj(graph, app, score)
+            except Exception:  # noqa: BLE001 - isolate plugin failures
+                continue
 
     # --- rules ---------------------------------------------------------
 

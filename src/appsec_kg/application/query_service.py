@@ -86,7 +86,13 @@ class QueryService:
     """Executes named queries with output-format support."""
 
     def run(self, graph: SecurityGraph, query_name: str) -> QueryResult:
+        # Look up first in the built-in catalog, then in the union with plugins.
         definition = QUERY_CATALOG.get(query_name)
+        if definition is None:
+            for plugin_def in list_queries():
+                if plugin_def.name == query_name:
+                    definition = plugin_def
+                    break
         if definition is None:
             valid = ", ".join(q.name for q in list_queries())
             raise UnknownQueryError(f"unknown query {query_name!r}. Valid queries: {valid}")

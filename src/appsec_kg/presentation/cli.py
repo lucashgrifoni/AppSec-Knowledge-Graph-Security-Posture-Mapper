@@ -19,6 +19,7 @@ from appsec_kg.application.diff_service import (
     parse_fail_on,
     render_diff_table,
 )
+from appsec_kg.application.explain_service import ExplainService
 from appsec_kg.application.gate_service import (
     GateService,
     load_policy,
@@ -32,7 +33,9 @@ from appsec_kg.application.scoring_service import ScoringService
 from appsec_kg.application.workspace import WorkspaceLayout
 from appsec_kg.domain.scoring import ApplicationScore
 from appsec_kg.errors import AppSecKgError, DiffError, WorkspaceError
+from appsec_kg.infrastructure.exporters.badge_exporter import render_posture_badge
 from appsec_kg.infrastructure.exporters.csv_exporter import export_csv_bundle
+from appsec_kg.infrastructure.exporters.html_exporter import render_html_report
 from appsec_kg.observability import bind_run_context, clear_context
 from appsec_kg.observability import configure as configure_logging
 
@@ -205,6 +208,11 @@ def ingest_cmd(
         "--kev-feed",
         help=("Optional CISA KEV catalog JSON to flag known-exploited vulnerabilities."),
     ),
+    opencre_cache: Path | None = typer.Option(
+        None,
+        "--opencre-cache",
+        help="Optional offline OpenCRE snapshot to map controls to ASVS/NIST/ISO IDs.",
+    ),
 ) -> None:
     """Ingest a workspace and write a deterministic graph.json."""
     ingest_service = IngestService()
@@ -213,6 +221,7 @@ def ingest_cmd(
             workspace,
             epss_feed_path=epss_feed,
             kev_feed_path=kev_feed,
+            opencre_cache_path=opencre_cache,
         )
     except FileNotFoundError as exc:
         raise WorkspaceError(
@@ -546,8 +555,9 @@ def report_cmd(
     ),
 ) -> None:
     """Render the full Markdown posture report."""
-    if fmt.lower() != "markdown":
-        raise typer.BadParameter("only --format markdown is supported in the MVP")
+    fmt_norm = fmt.lower()
+    if fmt_norm not in ("markdown", "html"):
+        raise typer.BadParameter(f"unsupported --format {fmt!r} (use markdown or html)")
     try:
         graph = GraphService().load(graph_path)
     except FileNotFoundError as exc:
@@ -556,7 +566,9 @@ def report_cmd(
             code="GRAPH_NOT_FOUND",
             hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
         ) from exc
-    body = ReportService().render_markdown(graph)
+    body = (
+        render_html_report(graph) if fmt_norm == "html" else ReportService().render_markdown(graph)
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(body, encoding="utf-8")
     console.print(f"[green]report written[/green] {out.resolve()}")
@@ -729,6 +741,74 @@ def gate_cmd(
 
     if not result.passed:
         raise typer.Exit(code=1)
+
+
+@app.command("explain")
+@cli_error_handler
+def explain_cmd(
+    graph_path: Path = typer.Argument(..., help="Path to a graph.json produced by `ingest`."),
+    entity_id: str = typer.Argument(
+        ..., help="The entity id to explain (e.g. 'app:payments-api')."
+    ),
+    fmt: str = typer.Option(
+        "markdown",
+        "--format",
+        "-f",
+        help="Output format: markdown or json.",
+        case_sensitive=False,
+    ),
+    out: Path | None = typer.Option(
+        None, "--out", "-o", help="Write output to a file instead of stdout."
+    ),
+) -> None:
+    """Drill-down: every fact and score factor that touches an entity."""
+    try:
+        graph = GraphService().load(graph_path)
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="GRAPH_NOT_FOUND",
+            hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
+        ) from exc
+
+    result = ExplainService().explain(graph, entity_id)
+
+    fmt_norm = fmt.lower()
+    if fmt_norm == "markdown":
+        payload = result.to_markdown()
+    elif fmt_norm == "json":
+        payload = result.to_json()
+    else:
+        raise typer.BadParameter(f"unsupported --format {fmt!r} (use markdown or json)")
+
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(payload, encoding="utf-8")
+        console.print(f"[green]wrote[/green] {out.resolve()}")
+    else:
+        console.print(payload)
+
+
+@app.command("badge")
+@cli_error_handler
+def badge_cmd(
+    graph_path: Path = typer.Argument(..., help="Path to a graph.json produced by `ingest`."),
+    out: Path = typer.Option(Path("badge.svg"), "--out", "-o", help="Path for the rendered SVG."),
+    label: str = typer.Option("posture", "--label", help="Left-hand label printed on the badge."),
+) -> None:
+    """Generate an embeddable SVG badge from the worst posture grade."""
+    try:
+        graph = GraphService().load(graph_path)
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="GRAPH_NOT_FOUND",
+            hint="Run `appsec-kg ingest <workspace>` first.",
+        ) from exc
+    svg = render_posture_badge(graph, label=label)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(svg, encoding="utf-8")
+    console.print(f"[green]badge written[/green] {out.resolve()}")
 
 
 if __name__ == "__main__":

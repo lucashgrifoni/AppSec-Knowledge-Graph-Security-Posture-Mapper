@@ -1,0 +1,5 @@
+finding_id,name,severity,status,tool,rule_id,repository_id,application_id,location
+finding:93076d4bf74bbcf8,Hardcoded secret detected,critical,open,semgrep,python.lang.security.hardcoded-secret,repo:payments-api,app:payments-api,services/payments-api/config/loader.py:42
+finding:08184b0931ff8e8e,Potential SQL injection,high,open,semgrep,python.lang.security.sql-injection,repo:admin-portal,app:admin-portal,apps/admin-portal/src/users/search.py:87
+finding:e292d40eef2a0f5d,Weak TLS configuration,medium,open,semgrep,python.lang.security.weak-tls,repo:marketing-site,app:marketing-site,sites/marketing-site/infra/ingress.yaml:14
+finding:abf2ea5f712c1c6d,Insecure deserialization,high,resolved,semgrep,python.lang.security.insecure-deserialization,repo:payments-api,app:payments-api,services/payments-api/src/legacy/jobs.py:120

@@ -1,0 +1,2 @@
+finding_id,name,severity,status,repository_id,application_id,tool
+finding:93076d4bf74bbcf8,Hardcoded secret detected,critical,open,repo:payments-api,app:payments-api,semgrep

@@ -1,0 +1,2 @@
+exception_id,name,status,expires_at,approver,finding_ids,control_ids
+exception:admin-portal-sqli,Admin Portal SQLi exception,expired,2026-03-31T00:00:00Z,appsec-lead@example.internal,finding:admin-portal:sql-injection,

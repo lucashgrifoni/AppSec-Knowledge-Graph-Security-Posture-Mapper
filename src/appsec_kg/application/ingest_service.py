@@ -39,10 +39,19 @@ from appsec_kg.infrastructure.parsers.controls_parser import (
 from appsec_kg.infrastructure.parsers.cyclonedx_parser import parse_cyclonedx
 from appsec_kg.infrastructure.parsers.epss_parser import EpssScore, load_epss_feed
 from appsec_kg.infrastructure.parsers.kev_parser import KevEntry, load_kev_feed
+from appsec_kg.infrastructure.parsers.opencre_parser import load_opencre_cache
 from appsec_kg.infrastructure.parsers.osv_parser import parse_osv
 from appsec_kg.infrastructure.parsers.pipeline_parser import parse_pipelines
 from appsec_kg.infrastructure.parsers.releases_parser import parse_releases
 from appsec_kg.infrastructure.parsers.sarif_parser import parse_sarif
+from appsec_kg.infrastructure.parsers.scanner_parsers import (
+    ScannerResult,
+    parse_dependabot_alerts,
+    parse_gitleaks,
+    parse_grype,
+    parse_trivy,
+)
+from appsec_kg.infrastructure.parsers.spdx_parser import parse_spdx
 from appsec_kg.infrastructure.parsers.vex_parser import parse_vex
 from appsec_kg.observability import get_logger
 
@@ -87,6 +96,7 @@ class IngestService:
         *,
         epss_feed_path: str | Path | None = None,
         kev_feed_path: str | Path | None = None,
+        opencre_cache_path: str | Path | None = None,
     ) -> ParsedBundle:
         layout = WorkspaceLayout(root=Path(workspace_root).resolve())
         bundle = ParsedBundle()
@@ -102,7 +112,9 @@ class IngestService:
         _timed("load_pipelines", lambda: self._load_pipelines(layout, bundle))
         _timed("load_sarif", lambda: self._load_sarif(layout, bundle))
         _timed("load_sboms", lambda: self._load_sboms(layout, bundle))
+        _timed("load_spdx", lambda: self._load_spdx(layout, bundle))
         _timed("load_osv", lambda: self._load_osv(layout, bundle))
+        _timed("load_scanners", lambda: self._load_scanners(layout, bundle))
         _timed("load_vex", lambda: self._load_vex(layout, bundle))
         if epss_feed_path:
             _timed(
@@ -115,6 +127,11 @@ class IngestService:
                 lambda: self._enrich_kev(Path(kev_feed_path), bundle),
             )
         _timed("load_controls", lambda: self._load_controls(layout, bundle))
+        if opencre_cache_path:
+            _timed(
+                "enrich_opencre",
+                lambda: self._enrich_opencre(Path(opencre_cache_path), bundle),
+            )
         _timed("load_releases", lambda: self._load_releases(layout, bundle))
 
         _timed(
@@ -268,6 +285,128 @@ class IngestService:
                         )
                     )
 
+    def _load_scanners(self, layout: WorkspaceLayout, bundle: ParsedBundle) -> None:
+        seen_finding_ids: set[str] = {f.id for f in bundle.findings}
+        seen_vuln_ids: set[str] = {v.id for v in bundle.vulnerabilities}
+        dep_index: dict[str, str] = {}
+        for dep in bundle.dependencies:
+            dep_index[dep.id] = dep.id
+            dep_index[f"dep:{dep.ecosystem.lower()}:{dep.package_name}@{dep.version}"] = dep.id
+            dep_index[f"dep:{dep.ecosystem.lower()}:{dep.package_name}"] = dep.id
+
+        sources: list[tuple[str, Callable[[], list[ScannerResult]]]] = [
+            (
+                "trivy",
+                lambda: [
+                    parse_trivy(p, ingested_at=self._now, source_path=layout.relative(p))
+                    for p in layout.trivy_files()
+                ],
+            ),
+            (
+                "grype",
+                lambda: [
+                    parse_grype(p, ingested_at=self._now, source_path=layout.relative(p))
+                    for p in layout.grype_files()
+                ],
+            ),
+            (
+                "gitleaks",
+                lambda: [
+                    parse_gitleaks(p, ingested_at=self._now, source_path=layout.relative(p))
+                    for p in layout.gitleaks_files()
+                ],
+            ),
+            (
+                "dependabot",
+                lambda: [
+                    parse_dependabot_alerts(
+                        p, ingested_at=self._now, source_path=layout.relative(p)
+                    )
+                    for p in layout.dependabot_files()
+                ],
+            ),
+        ]
+
+        for tool, factory in sources:
+            for result in factory():
+                for vuln in result.vulnerabilities:
+                    if vuln.id in seen_vuln_ids:
+                        continue
+                    bundle.vulnerabilities.append(vuln)
+                    seen_vuln_ids.add(vuln.id)
+                for finding in result.findings:
+                    if finding.id in seen_finding_ids:
+                        continue
+                    bundle.findings.append(finding)
+                    seen_finding_ids.add(finding.id)
+                for pkg_key, vuln_ids in result.package_to_vuln_ids.items():
+                    dep_id = dep_index.get(pkg_key)
+                    if not dep_id:
+                        continue
+                    for vid in vuln_ids:
+                        if vid not in seen_vuln_ids:
+                            continue
+                        provenance = next(
+                            (v.provenance for v in result.vulnerabilities if v.id == vid),
+                            None,
+                        )
+                        if provenance is None:
+                            continue
+                        bundle.relationships.append(
+                            self._edge(
+                                RelationshipType.DEPENDENCY_HAS_VULNERABILITY,
+                                dep_id,
+                                vid,
+                                provenance=provenance,
+                            )
+                        )
+                _logger.info(
+                    "scanner_ingested",
+                    tool=tool,
+                    findings=len(result.findings),
+                    vulnerabilities=len(result.vulnerabilities),
+                )
+
+    def _load_spdx(self, layout: WorkspaceLayout, bundle: ParsedBundle) -> None:
+        if not layout.spdx_files():
+            return
+        seen_dep_ids: set[str] = {d.id for d in bundle.dependencies}
+        app_id_to_repo_ids: dict[str, list[str]] = {}
+        for repo in bundle.repositories:
+            if repo.application_id:
+                app_id_to_repo_ids.setdefault(repo.application_id, []).append(repo.id)
+
+        for spdx_path in layout.spdx_files():
+            result = parse_spdx(
+                spdx_path,
+                ingested_at=self._now,
+                source_path=layout.relative(spdx_path),
+            )
+            if result.artifact is None:
+                continue
+            bundle.artifacts.append(result.artifact)
+            for dep in result.dependencies:
+                if dep.id not in seen_dep_ids:
+                    bundle.dependencies.append(dep)
+                    seen_dep_ids.add(dep.id)
+                bundle.relationships.append(
+                    self._edge(
+                        RelationshipType.ARTIFACT_HAS_DEPENDENCY,
+                        result.artifact.id,
+                        dep.id,
+                        provenance=dep.provenance,
+                    )
+                )
+                for repo_id in app_id_to_repo_ids.get(result.artifact.application_id or "", []):
+                    bundle.relationships.append(
+                        self._edge(
+                            RelationshipType.REPO_HAS_DEPENDENCY,
+                            repo_id,
+                            dep.id,
+                            provenance=dep.provenance,
+                        )
+                    )
+
     def _load_osv(self, layout: WorkspaceLayout, bundle: ParsedBundle) -> None:
         if not layout.osv_files():
             return
@@ -373,6 +512,27 @@ class IngestService:
                 sample=unmatched_cves[:5],
             )
         _logger.info("epss_enrichment", matched=matched, feed=str(feed_path))
+        return matched
+
+    def _enrich_opencre(self, cache_path: Path, bundle: ParsedBundle) -> int:
+        catalog = load_opencre_cache(cache_path)
+        if not catalog:
+            return 0
+        matched = 0
+        for idx, control in enumerate(list(bundle.controls)):
+            if not control.cre_id:
+                continue
+            entry = catalog.get(control.cre_id)
+            if entry is None:
+                continue
+            merged = dict(control.framework_mappings)
+            for fw, ids in entry.frameworks.items():
+                existing = set(merged.get(fw, []))
+                existing.update(ids)
+                merged[fw] = sorted(existing)
+            bundle.controls[idx] = control.model_copy(update={"framework_mappings": merged})
+            matched += 1
+        _logger.info("opencre_enrichment", matched=matched, feed=str(cache_path))
         return matched
 
     def _enrich_kev(self, feed_path: Path, bundle: ParsedBundle) -> int:
@@ -718,7 +878,6 @@ class IngestService:
 
     def _validate_integrity(self, bundle: ParsedBundle) -> None:
         self._integrity.validate(bundle)
-
 
     # ------------------------------------------------------------------
     # Helpers

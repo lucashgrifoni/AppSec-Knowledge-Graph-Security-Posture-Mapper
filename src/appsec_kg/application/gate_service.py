@@ -98,7 +98,10 @@ class GateResult:
                     "ruleId": r.name,
                     "level": "error",
                     "message": {"text": r.detail},
-                    "properties": {"type": r.rule_type, **{k: str(v) for k, v in r.evidence.items()}},
+                    "properties": {
+                        "type": r.rule_type,
+                        **{k: str(v) for k, v in r.evidence.items()},
+                    },
                 }
             )
         return {
@@ -209,7 +212,9 @@ class GateService:
 
         rows = result.rows
         if rule.filter:
-            rows = [row for row in rows if all(str(row.get(k)) == v for k, v in rule.filter.items())]
+            rows = [
+                row for row in rows if all(str(row.get(k)) == v for k, v in rule.filter.items())
+            ]
         passed = len(rows) <= max_rows
         detail = f"{len(rows)} row(s) in {rule.query!r} (max={max_rows})"
         if rule.filter:
@@ -287,9 +292,7 @@ class GateService:
             },
         )
 
-    def _eval_policy_coverage_min(
-        self, graph: SecurityGraph, rule: GateRule
-    ) -> RuleResult:
+    def _eval_policy_coverage_min(self, graph: SecurityGraph, rule: GateRule) -> RuleResult:
         if not rule.control_family or rule.min_coverage_pct is None:
             raise GateError(
                 f"rule {rule.name!r}: policy_coverage_min requires `control_family` and `min_coverage_pct`",

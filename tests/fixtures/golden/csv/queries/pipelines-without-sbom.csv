@@ -1,0 +1,2 @@
+pipeline_id,pipeline_name,repository_id,application_id,platform
+pipeline:admin-portal-ci,admin-portal CI,repo:admin-portal,app:admin-portal,github-actions

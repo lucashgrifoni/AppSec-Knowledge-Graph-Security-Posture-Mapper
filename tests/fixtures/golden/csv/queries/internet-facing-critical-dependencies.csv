@@ -1,0 +1,4 @@
+application_id,application_name,repository_id,dependency_id,package,version,vulnerability_id,cve
+app:marketing-site,Marketing Site,repo:marketing-site,dep:pkg:pypi/lodash-compat@4.17.15,lodash-compat,4.17.15,vuln:CVE-2022-98765,CVE-2022-98765
+app:payments-api,Payments API,repo:payments-api,dep:pkg:maven/org.example.log/log4j-compat@2.14.1,log4j-compat,2.14.1,vuln:CVE-2021-44999,CVE-2021-44999
+app:payments-api,Payments API,repo:payments-api,dep:pkg:pypi/lodash-compat@4.17.15,lodash-compat,4.17.15,vuln:CVE-2022-98765,CVE-2022-98765

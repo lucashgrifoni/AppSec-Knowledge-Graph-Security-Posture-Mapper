@@ -82,6 +82,27 @@
           },
           {
             "$ref": "./VexStatement.schema.json"
+          },
+          {
+            "$ref": "./Sbom.schema.json"
+          },
+          {
+            "$ref": "./Image.schema.json"
+          },
+          {
+            "$ref": "./Layer.schema.json"
+          },
+          {
+            "$ref": "./Registry.schema.json"
+          },
+          {
+            "$ref": "./Attestation.schema.json"
+          },
+          {
+            "$ref": "./Advisory.schema.json"
+          },
+          {
+            "$ref": "./Exploit.schema.json"
           }
         ]
       },
