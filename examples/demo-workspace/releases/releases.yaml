@@ -1,0 +1,67 @@
+releases:
+  - id: release:payments-api:2.3.0
+    name: payments-api 2.3.0
+    application_id: app:payments-api
+    version: 2.3.0
+    released_at: "2026-04-20T12:00:00Z"
+    change_ticket: CHG-10421
+    observed_at: "2026-04-20T12:00:00Z"
+    evidence:
+      - id: evidence:payments-api:2.3.0:sbom
+        name: SBOM CycloneDX for payments-api 2.3.0
+        evidence_type: sbom
+        reference: sbom/payments-api.cyclonedx.json
+        collected_at: "2026-04-20T12:00:00Z"
+        observed_at: "2026-04-20T12:00:00Z"
+      - id: evidence:payments-api:2.3.0:sast
+        name: SAST report for payments-api 2.3.0
+        evidence_type: sast-report
+        reference: findings/code-scanning.sarif
+        collected_at: "2026-04-20T12:00:00Z"
+        observed_at: "2026-04-20T12:00:00Z"
+      - id: evidence:payments-api:2.3.0:threat-model
+        name: Threat model review for payments-api 2.3.0
+        evidence_type: threat-model
+        reference: threat-models/payments-api-2.3.0.md
+        collected_at: "2026-04-15T00:00:00Z"
+        observed_at: "2026-04-15T00:00:00Z"
+
+  # Release with missing threat-model evidence for a high-criticality app.
+  - id: release:admin-portal:1.0.0
+    name: admin-portal 1.0.0
+    application_id: app:admin-portal
+    version: 1.0.0
+    released_at: "2026-04-18T10:30:00Z"
+    change_ticket: CHG-10422
+    observed_at: "2026-04-18T10:30:00Z"
+    evidence:
+      - id: evidence:admin-portal:1.0.0:sast
+        name: SAST report for admin-portal 1.0.0
+        evidence_type: sast-report
+        reference: findings/code-scanning.sarif
+        collected_at: "2026-04-18T10:30:00Z"
+        observed_at: "2026-04-18T10:30:00Z"
+
+  # Release with missing SBOM evidence; used by release-readiness-gaps.
+  - id: release:marketing-site:3.1.0
+    name: marketing-site 3.1.0
+    application_id: app:marketing-site
+    version: 3.1.0
+    released_at: "2026-04-15T09:15:00Z"
+    change_ticket: CHG-10423
+    observed_at: "2026-04-15T09:15:00Z"
+    evidence:
+      - id: evidence:marketing-site:3.1.0:sast
+        name: Code review sign-off
+        evidence_type: code-review
+        reference: reviews/marketing-site-3.1.0.md
+        collected_at: "2026-04-15T09:15:00Z"
+        observed_at: "2026-04-15T09:15:00Z"
+
+threat_models:
+  - id: threat-model:payments-api
+    name: Payments API threat model
+    application_id: app:payments-api
+    methodology: STRIDE
+    last_reviewed_at: "2026-03-20T00:00:00Z"
+    observed_at: "2026-03-20T00:00:00Z"

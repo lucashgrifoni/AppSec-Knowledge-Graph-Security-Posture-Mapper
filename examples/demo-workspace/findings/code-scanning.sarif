@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "semgrep",
+          "version": "1.55.0",
+          "informationUri": "https://semgrep.dev",
+          "rules": [
+            {
+              "id": "python.lang.security.hardcoded-secret",
+              "name": "HardcodedSecret",
+              "shortDescription": { "text": "Hardcoded secret detected" },
+              "fullDescription": { "text": "A secret-like literal was found in source code." },
+              "defaultConfiguration": { "level": "error" },
+              "properties": { "security-severity": "9.8", "tags": ["security", "cwe-798"] }
+            },
+            {
+              "id": "python.lang.security.sql-injection",
+              "name": "SQLInjection",
+              "shortDescription": { "text": "Potential SQL injection" },
+              "fullDescription": { "text": "User input is concatenated into a SQL query." },
+              "defaultConfiguration": { "level": "error" },
+              "properties": { "security-severity": "8.1", "tags": ["security", "cwe-89"] }
+            },
+            {
+              "id": "python.lang.security.weak-tls",
+              "name": "WeakTLSConfiguration",
+              "shortDescription": { "text": "Weak TLS configuration" },
+              "fullDescription": { "text": "Insecure TLS version or cipher suite detected." },
+              "defaultConfiguration": { "level": "warning" },
+              "properties": { "security-severity": "5.4", "tags": ["security", "cwe-327"] }
+            },
+            {
+              "id": "python.lang.security.insecure-deserialization",
+              "name": "InsecureDeserialization",
+              "shortDescription": { "text": "Insecure deserialization" },
+              "fullDescription": { "text": "pickle.loads on untrusted input." },
+              "defaultConfiguration": { "level": "error" },
+              "properties": { "security-severity": "8.8", "tags": ["security", "cwe-502"] }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "python.lang.security.hardcoded-secret",
+          "level": "error",
+          "message": { "text": "Hardcoded API secret in configuration loader." },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "services/payments-api/config/loader.py" },
+                "region": { "startLine": 42, "startColumn": 9 }
+              }
+            }
+          ],
+          "properties": {
+            "security-severity": "9.8",
+            "repository_id": "repo:payments-api",
+            "application_id": "app:payments-api"
+          }
+        },
+        {
+          "ruleId": "python.lang.security.sql-injection",
+          "level": "error",
+          "message": { "text": "User input concatenated into SQL query." },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "apps/admin-portal/src/users/search.py" },
+                "region": { "startLine": 87, "startColumn": 17 }
+              }
+            }
+          ],
+          "properties": {
+            "security-severity": "8.1",
+            "repository_id": "repo:admin-portal",
+            "application_id": "app:admin-portal"
+          }
+        },
+        {
+          "ruleId": "python.lang.security.weak-tls",
+          "level": "warning",
+          "message": { "text": "TLS 1.0 allowed in ingress configuration." },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "sites/marketing-site/infra/ingress.yaml" },
+                "region": { "startLine": 14, "startColumn": 5 }
+              }
+            }
+          ],
+          "properties": {
+            "security-severity": "5.4",
+            "repository_id": "repo:marketing-site",
+            "application_id": "app:marketing-site"
+          }
+        },
+        {
+          "ruleId": "python.lang.security.insecure-deserialization",
+          "level": "error",
+          "message": { "text": "pickle.loads used on payload from HTTP body." },
+          "kind": "pass",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "services/payments-api/src/legacy/jobs.py" },
+                "region": { "startLine": 120, "startColumn": 13 }
+              }
+            }
+          ],
+          "properties": {
+            "security-severity": "8.8",
+            "repository_id": "repo:payments-api",
+            "application_id": "app:payments-api",
+            "status": "resolved"
+          }
+        }
+      ]
+    }
+  ]
+}

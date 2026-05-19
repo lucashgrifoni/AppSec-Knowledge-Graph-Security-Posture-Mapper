@@ -1,0 +1,102 @@
+{
+  "$id": "https://appsec-kg.dev/schemas/graph.json.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Deterministic export produced by `appsec-kg ingest`. Carries the schema version, generator metadata, validation issues, the typed node list, and the typed edge list.",
+  "properties": {
+    "domain_schema_version": {
+      "type": "string"
+    },
+    "edges": {
+      "items": {
+        "$ref": "./Relationship.schema.json"
+      },
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "generator": {
+      "type": "object"
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "nodes": {
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "./Provenance.schema.json"
+          },
+          {
+            "$ref": "./Application.schema.json"
+          },
+          {
+            "$ref": "./Repository.schema.json"
+          },
+          {
+            "$ref": "./Service.schema.json"
+          },
+          {
+            "$ref": "./Pipeline.schema.json"
+          },
+          {
+            "$ref": "./Artifact.schema.json"
+          },
+          {
+            "$ref": "./Dependency.schema.json"
+          },
+          {
+            "$ref": "./Vulnerability.schema.json"
+          },
+          {
+            "$ref": "./Finding.schema.json"
+          },
+          {
+            "$ref": "./Owner.schema.json"
+          },
+          {
+            "$ref": "./Control.schema.json"
+          },
+          {
+            "$ref": "./Policy.schema.json"
+          },
+          {
+            "$ref": "./ExceptionRecord.schema.json"
+          },
+          {
+            "$ref": "./Release.schema.json"
+          },
+          {
+            "$ref": "./Evidence.schema.json"
+          },
+          {
+            "$ref": "./ThreatModel.schema.json"
+          },
+          {
+            "$ref": "./EnvironmentEntity.schema.json"
+          },
+          {
+            "$ref": "./Exposure.schema.json"
+          },
+          {
+            "$ref": "./VexStatement.schema.json"
+          }
+        ]
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "nodes",
+    "edges"
+  ],
+  "title": "appsec-kg graph.json",
+  "type": "object"
+}

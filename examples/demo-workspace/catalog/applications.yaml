@@ -1,0 +1,30 @@
+applications:
+  - id: app:payments-api
+    name: Payments API
+    description: Core payments processing API, PCI-adjacent.
+    criticality: high
+    owner_id: owner:payments-team
+    business_unit: finance
+    exposure: internet_facing
+    environments: [production, staging]
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: app:admin-portal
+    name: Admin Portal
+    description: Internal back-office administration portal.
+    criticality: high
+    owner_id: owner:platform-team
+    business_unit: platform
+    exposure: internal
+    environments: [production]
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: app:marketing-site
+    name: Marketing Site
+    description: Public marketing website and blog.
+    criticality: medium
+    owner_id: owner:marketing-team
+    business_unit: marketing
+    exposure: internet_facing
+    environments: [production]
+    observed_at: "2026-04-01T00:00:00Z"

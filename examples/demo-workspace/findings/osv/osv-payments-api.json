@@ -1,0 +1,54 @@
+[
+  {
+    "id": "GHSA-pq56-vrp4-9rgr",
+    "aliases": ["CVE-2024-37891"],
+    "summary": "urllib3 leaks proxy authorization on redirect",
+    "details": "urllib3 below 2.2.2 may leak the Proxy-Authorization header to redirected hosts.",
+    "published": "2024-06-17T20:33:00Z",
+    "severity": [
+      {
+        "type": "CVSS_V3",
+        "score": 4.4
+      }
+    ],
+    "database_specific": {
+      "cvss": 4.4
+    },
+    "affected": [
+      {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "requests",
+          "purl": "pkg:pypi/requests@2.31.0"
+        },
+        "versions": ["2.31.0"]
+      }
+    ],
+    "references": [
+      { "type": "ADVISORY", "url": "https://github.com/advisories/GHSA-pq56-vrp4-9rgr" }
+    ]
+  },
+  {
+    "id": "GHSA-mph7-4cmf-6xqc",
+    "aliases": ["CVE-2024-3094"],
+    "summary": "Demo OSV entry for sqlalchemy linkage",
+    "details": "Synthetic record showing OSV correlating with a SBOM-emitted dependency without re-using the CycloneDX vulnerability listing.",
+    "published": "2024-04-02T00:00:00Z",
+    "severity": [
+      {
+        "type": "CVSS_V3",
+        "score": 7.5
+      }
+    ],
+    "affected": [
+      {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "sqlalchemy",
+          "purl": "pkg:pypi/sqlalchemy@2.0.23"
+        },
+        "versions": ["2.0.23"]
+      }
+    ]
+  }
+]

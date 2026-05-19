@@ -1,0 +1,32 @@
+controls:
+  - id: control:sast-semgrep
+    name: SAST via Semgrep
+    control_family: SAST
+    enforced: true
+    policy_ids: [policy:sast-required]
+    covers_application_ids: [app:payments-api, app:admin-portal, app:marketing-site]
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: control:sca-dependabot
+    name: SCA via Dependabot
+    control_family: SCA
+    enforced: true
+    policy_ids: [policy:sbom-required]
+    covers_application_ids: [app:payments-api, app:admin-portal]
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: control:secrets-gitguardian
+    name: Secrets scanning via GitGuardian
+    control_family: Secrets
+    enforced: true
+    policy_ids: []
+    covers_application_ids: [app:payments-api]
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: control:threat-model-required
+    name: Threat modelling programme
+    control_family: ThreatModel
+    enforced: true
+    policy_ids: [policy:threat-model-required]
+    covers_application_ids: [app:payments-api]
+    observed_at: "2026-04-01T00:00:00Z"

@@ -1,0 +1,60 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "serialNumber": "urn:uuid:1a2b3c4d-5e6f-7081-9203-a4b5c6d7e8f9",
+  "metadata": {
+    "timestamp": "2026-04-15T09:15:00Z",
+    "tools": [
+      { "vendor": "CycloneDX", "name": "cyclonedx-node", "version": "5.1.0" }
+    ],
+    "component": {
+      "bom-ref": "app:marketing-site",
+      "type": "application",
+      "name": "marketing-site",
+      "version": "3.1.0"
+    },
+    "properties": [
+      { "name": "application_id", "value": "app:marketing-site" }
+    ]
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:pypi/lodash-compat@4.17.15",
+      "type": "library",
+      "name": "lodash-compat",
+      "version": "4.17.15",
+      "purl": "pkg:pypi/lodash-compat@4.17.15",
+      "scope": "required"
+    },
+    {
+      "bom-ref": "pkg:npm/jquery@3.5.0",
+      "type": "library",
+      "name": "jquery",
+      "version": "3.5.0",
+      "purl": "pkg:npm/jquery@3.5.0",
+      "scope": "required"
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "bom-ref": "vuln:CVE-2020-11023",
+      "id": "CVE-2020-11023",
+      "source": { "name": "NVD" },
+      "ratings": [
+        {
+          "source": { "name": "NVD" },
+          "score": 6.1,
+          "severity": "medium",
+          "method": "CVSSv3"
+        }
+      ],
+      "cwes": [79],
+      "description": "Synthetic XSS issue in jquery 3.5.0. Medium severity.",
+      "published": "2026-03-12T00:00:00Z",
+      "affects": [
+        { "ref": "pkg:npm/jquery@3.5.0" }
+      ]
+    }
+  ]
+}

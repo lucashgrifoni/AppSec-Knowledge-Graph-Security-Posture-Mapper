@@ -1,0 +1,165 @@
+{
+  "$defs": {
+    "ConfidenceLevel": {
+      "description": "Confidence we have on a piece of data or a derived relationship.",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "ConfidenceLevel",
+      "type": "string"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Where a piece of data came from.\n\nEvery ingested entity must carry this so exports and reports remain auditable.",
+      "properties": {
+        "ingested_at": {
+          "description": "Wall-clock time the parser emitted this entity.",
+          "format": "date-time",
+          "title": "Ingested At",
+          "type": "string"
+        },
+        "parser": {
+          "description": "Name of the parser/adapter that produced the entity.",
+          "title": "Parser",
+          "type": "string"
+        },
+        "parser_version": {
+          "default": "1.1.0",
+          "description": "Version of the parser that produced the entity.",
+          "title": "Parser Version",
+          "type": "string"
+        },
+        "source": {
+          "description": "Short identifier of the source (e.g. 'catalog.applications.yaml', 'sarif', 'cyclonedx').",
+          "title": "Source",
+          "type": "string"
+        },
+        "source_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Original file path inside the workspace (relative).",
+          "title": "Source Path"
+        }
+      },
+      "required": [
+        "source",
+        "ingested_at",
+        "parser"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "RelationshipType": {
+      "description": "Edge labels in the knowledge graph.",
+      "enum": [
+        "owns",
+        "app_has_repository",
+        "app_has_service",
+        "repo_has_pipeline",
+        "pipeline_produces_artifact",
+        "pipeline_has_evidence",
+        "artifact_has_dependency",
+        "repo_has_dependency",
+        "dependency_has_vulnerability",
+        "app_has_finding",
+        "repo_has_finding",
+        "pipeline_has_finding",
+        "finding_mitigated_by_control",
+        "control_covers_app",
+        "control_enforces_policy",
+        "exception_covers_finding",
+        "exception_covers_control",
+        "app_has_threat_model",
+        "app_has_exposure",
+        "service_has_exposure",
+        "app_deployed_in_environment",
+        "release_of_app",
+        "release_has_evidence",
+        "vex_affects_vulnerability",
+        "vex_affects_finding"
+      ],
+      "title": "RelationshipType",
+      "type": "string"
+    }
+  },
+  "$id": "https://appsec-kg.dev/schemas/Relationship.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A typed, provenance-carrying edge between two entities.",
+  "properties": {
+    "confidence": {
+      "$ref": "#/$defs/ConfidenceLevel",
+      "default": "high"
+    },
+    "id": {
+      "description": "Canonical edge id, typically '{type}:{source}->{target}'.",
+      "title": "Id",
+      "type": "string"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "properties": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      },
+      "title": "Properties",
+      "type": "object"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "schema_version": {
+      "default": "1.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_id": {
+      "description": "id of the origin entity",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "target_id": {
+      "description": "id of the destination entity",
+      "title": "Target Id",
+      "type": "string"
+    },
+    "type": {
+      "$ref": "#/$defs/RelationshipType"
+    }
+  },
+  "required": [
+    "id",
+    "type",
+    "source_id",
+    "target_id",
+    "observed_at",
+    "provenance"
+  ],
+  "title": "Relationship",
+  "type": "object"
+}

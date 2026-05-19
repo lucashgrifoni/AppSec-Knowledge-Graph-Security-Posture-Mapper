@@ -1,0 +1,309 @@
+{
+  "$defs": {
+    "ConfidenceLevel": {
+      "description": "Confidence we have on a piece of data or a derived relationship.",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "ConfidenceLevel",
+      "type": "string"
+    },
+    "FindingStatus": {
+      "description": "Lifecycle state of a finding.",
+      "enum": [
+        "open",
+        "triaged",
+        "in_progress",
+        "resolved",
+        "accepted_risk",
+        "false_positive"
+      ],
+      "title": "FindingStatus",
+      "type": "string"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Where a piece of data came from.\n\nEvery ingested entity must carry this so exports and reports remain auditable.",
+      "properties": {
+        "ingested_at": {
+          "description": "Wall-clock time the parser emitted this entity.",
+          "format": "date-time",
+          "title": "Ingested At",
+          "type": "string"
+        },
+        "parser": {
+          "description": "Name of the parser/adapter that produced the entity.",
+          "title": "Parser",
+          "type": "string"
+        },
+        "parser_version": {
+          "default": "1.1.0",
+          "description": "Version of the parser that produced the entity.",
+          "title": "Parser Version",
+          "type": "string"
+        },
+        "source": {
+          "description": "Short identifier of the source (e.g. 'catalog.applications.yaml', 'sarif', 'cyclonedx').",
+          "title": "Source",
+          "type": "string"
+        },
+        "source_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Original file path inside the workspace (relative).",
+          "title": "Source Path"
+        }
+      },
+      "required": [
+        "source",
+        "ingested_at",
+        "parser"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "Severity": {
+      "description": "Severity of a finding or vulnerability. Ordered from lowest to highest.",
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "title": "Severity",
+      "type": "string"
+    }
+  },
+  "$id": "https://appsec-kg.dev/schemas/Finding.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "application_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Application Id"
+    },
+    "confidence": {
+      "$ref": "#/$defs/ConfidenceLevel",
+      "default": "high"
+    },
+    "dependency_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dependency Id"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "finding_status": {
+      "$ref": "#/$defs/FindingStatus",
+      "default": "open"
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "minLength": 8,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Stable hash that survives reordering of SARIF results, re-runs of the scanner, and trivial file moves. Used for dedup, diff and baseline.",
+      "title": "Fingerprint"
+    },
+    "first_seen_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "First time this fingerprint was observed in the workspace.",
+      "title": "First Seen At"
+    },
+    "id": {
+      "description": "Stable canonical identifier.",
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "const": "finding",
+      "default": "finding",
+      "title": "Kind",
+      "type": "string"
+    },
+    "labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Labels",
+      "type": "object"
+    },
+    "last_seen_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Most recent time this fingerprint was observed.",
+      "title": "Last Seen At"
+    },
+    "location": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "File path or resource identifier where the finding was raised.",
+      "title": "Location"
+    },
+    "name": {
+      "description": "Human-readable name.",
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "observed_at": {
+      "description": "When the source reported this entity.",
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "pipeline_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pipeline Id"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "repository_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Repository Id"
+    },
+    "rule_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rule Id"
+    },
+    "schema_version": {
+      "default": "1.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "severity": {
+      "$ref": "#/$defs/Severity"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Subtype-specific lifecycle state, if any.",
+      "title": "Status"
+    },
+    "tool": {
+      "description": "Originating tool, e.g. 'semgrep', 'trivy', 'bandit'.",
+      "title": "Tool",
+      "type": "string"
+    },
+    "vulnerability_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Vulnerability Id"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "observed_at",
+    "provenance",
+    "severity",
+    "tool"
+  ],
+  "title": "Finding",
+  "type": "object"
+}

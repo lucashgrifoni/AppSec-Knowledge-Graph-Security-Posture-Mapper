@@ -1,0 +1,43 @@
+repositories:
+  - id: repo:payments-api
+    name: payments-api
+    url: https://example.internal/payments/payments-api
+    default_branch: main
+    owner_id: owner:payments-team
+    application_id: app:payments-api
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: repo:admin-portal
+    name: admin-portal
+    url: https://example.internal/platform/admin-portal
+    default_branch: main
+    owner_id: owner:platform-team
+    application_id: app:admin-portal
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: repo:marketing-site
+    name: marketing-site
+    url: https://example.internal/marketing/marketing-site
+    default_branch: main
+    owner_id: owner:marketing-team
+    application_id: app:marketing-site
+    observed_at: "2026-04-01T00:00:00Z"
+
+  # Ownership gap: no owner_id at all. Expected to be surfaced by
+  # the query `repositories-without-owner`.
+  - id: repo:legacy-docs
+    name: legacy-docs
+    url: https://example.internal/sandbox/legacy-docs
+    default_branch: master
+    application_id: null
+    observed_at: "2026-04-01T00:00:00Z"
+
+  # Broken reference: owner_id points to an owner that does not exist.
+  # Expected to surface as a validation warning.
+  - id: repo:internal-scripts
+    name: internal-scripts
+    url: https://example.internal/sandbox/internal-scripts
+    default_branch: main
+    owner_id: owner:nonexistent-team
+    application_id: null
+    observed_at: "2026-04-01T00:00:00Z"

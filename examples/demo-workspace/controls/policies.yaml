@@ -1,0 +1,21 @@
+policies:
+  - id: policy:sbom-required
+    name: SBOM required for high-criticality apps
+    framework: OWASP-SAMM
+    description: Any application with criticality high or tier_zero must produce an SBOM on every release.
+    required_for: [high, tier_zero]
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: policy:threat-model-required
+    name: Threat model required for high-criticality apps
+    framework: OWASP-SAMM
+    description: Every high-criticality or tier_zero application must have a current threat model.
+    required_for: [high, tier_zero]
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: policy:sast-required
+    name: SAST required
+    framework: ISO27001
+    description: Every application must run SAST on every merge to default branch.
+    required_for: [medium, high, tier_zero]
+    observed_at: "2026-04-01T00:00:00Z"

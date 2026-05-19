@@ -1,0 +1,42 @@
+{
+  "$id": "https://appsec-kg.dev/schemas/releases.yaml.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Workspace input file. Top-level key 'releases' carries a list of Release entities. The companion entity schema Release.schema.json describes the post-ingest shape (after the parser adds `provenance`, `schema_version` and `kind`).",
+  "properties": {
+    "releases": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "threat_models": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "releases"
+  ],
+  "title": "releases.yaml",
+  "type": "object"
+}

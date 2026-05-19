@@ -1,0 +1,362 @@
+"""GateService: enforce a policy file against a ``graph.json`` for CI gating."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import ValidationError as PydanticValidationError
+
+from appsec_kg.application.query_service import QueryService
+from appsec_kg.application.scoring_service import ScoringService
+from appsec_kg.domain.entities import Control, Finding
+from appsec_kg.domain.enums import EntityKind, FindingStatus
+from appsec_kg.domain.gate_policy import GatePolicy, GateRule
+from appsec_kg.errors import GateError, UnknownQueryError
+from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
+
+_SEVERITY_RANK: dict[str, int] = {
+    "info": 0,
+    "low": 1,
+    "medium": 2,
+    "high": 3,
+    "critical": 4,
+}
+
+
+@dataclass(frozen=True)
+class RuleResult:
+    name: str
+    rule_type: str
+    passed: bool
+    detail: str
+    evidence: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class GateResult:
+    passed: bool
+    rules: list[RuleResult] = field(default_factory=list)
+    policy_version: str = "1.0"
+    on_pass_message: str = ""
+    on_fail_message: str = ""
+
+    @property
+    def violations(self) -> list[RuleResult]:
+        return [r for r in self.rules if not r.passed]
+
+    @property
+    def passes(self) -> list[RuleResult]:
+        return [r for r in self.rules if r.passed]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "passed": self.passed,
+            "policy_version": self.policy_version,
+            "rules": [
+                {
+                    "name": r.name,
+                    "type": r.rule_type,
+                    "passed": r.passed,
+                    "detail": r.detail,
+                    "evidence": r.evidence,
+                }
+                for r in self.rules
+            ],
+            "message": self.on_pass_message if self.passed else self.on_fail_message,
+        }
+
+    def to_markdown(self) -> str:
+        verdict = "PASS" if self.passed else "FAIL"
+        lines = [f"# appsec-kg gate result: {verdict}", ""]
+        message = self.on_pass_message if self.passed else self.on_fail_message
+        if message:
+            lines.extend([message, ""])
+        if self.violations:
+            lines.append(f"## Violations ({len(self.violations)})")
+            lines.append("")
+            lines.append("| Rule | Type | Detail |")
+            lines.append("| --- | --- | --- |")
+            for r in self.violations:
+                lines.append(f"| {r.name} | {r.rule_type} | {r.detail} |")
+            lines.append("")
+        if self.passes:
+            lines.append(f"## Passes ({len(self.passes)})")
+            lines.append("")
+            for r in self.passes:
+                lines.append(f"- {r.name}: {r.detail}")
+            lines.append("")
+        return "\n".join(lines) + "\n"
+
+    def to_sarif(self) -> dict[str, Any]:
+        results = []
+        for r in self.violations:
+            results.append(
+                {
+                    "ruleId": r.name,
+                    "level": "error",
+                    "message": {"text": r.detail},
+                    "properties": {"type": r.rule_type, **{k: str(v) for k, v in r.evidence.items()}},
+                }
+            )
+        return {
+            "version": "2.1.0",
+            "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+            "runs": [
+                {
+                    "tool": {
+                        "driver": {
+                            "name": "appsec-kg gate",
+                            "version": "1.0",
+                            "informationUri": "https://github.com/lucashgrifoni/AppSec-Knowledge-Graph-Security-Posture-Mapper",
+                            "rules": [
+                                {
+                                    "id": rule.name,
+                                    "shortDescription": {"text": rule.detail},
+                                    "properties": {"type": rule.rule_type},
+                                }
+                                for rule in self.violations
+                            ],
+                        }
+                    },
+                    "results": results,
+                }
+            ],
+        }
+
+
+def load_policy(path: Path) -> GatePolicy:
+    if not path.is_file():
+        raise GateError(
+            f"gate policy not found: {path}",
+            code="GATE_ERROR",
+            hint="Pass a YAML policy file via --policy (see docs/GATE_POLICY.md).",
+        )
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise GateError(f"{path}: invalid YAML: {exc}", code="GATE_ERROR") from exc
+    if not isinstance(raw, dict):
+        raise GateError(f"{path}: policy root must be a mapping", code="GATE_ERROR")
+    try:
+        return GatePolicy.model_validate(raw)
+    except PydanticValidationError as exc:
+        raise GateError(
+            f"{path}: invalid policy: {exc.errors()}",
+            code="GATE_ERROR",
+            hint="Run `appsec-kg gate --help` and see docs/GATE_POLICY.md for the schema.",
+        ) from exc
+
+
+class GateService:
+    """Evaluate a :class:`GatePolicy` against an in-memory :class:`SecurityGraph`."""
+
+    def __init__(
+        self,
+        *,
+        query_service: QueryService | None = None,
+        scoring_service: ScoringService | None = None,
+    ) -> None:
+        self._queries = query_service or QueryService()
+        self._scoring = scoring_service or ScoringService()
+
+    def evaluate(self, graph: SecurityGraph, policy: GatePolicy) -> GateResult:
+        rule_results: list[RuleResult] = []
+        for rule in policy.rules:
+            rule_results.append(self._evaluate_rule(graph, rule))
+        passed = all(r.passed for r in rule_results)
+        return GateResult(
+            passed=passed,
+            rules=rule_results,
+            policy_version=policy.version,
+            on_pass_message=policy.on_pass.get("message", ""),
+            on_fail_message=policy.on_fail.get("message", ""),
+        )
+
+    def _evaluate_rule(self, graph: SecurityGraph, rule: GateRule) -> RuleResult:
+        if rule.type == "query_max":
+            return self._eval_query_max(graph, rule)
+        if rule.type == "min_score":
+            return self._eval_min_score(graph, rule)
+        if rule.type == "max_severity":
+            return self._eval_max_severity(graph, rule)
+        if rule.type == "policy_coverage_min":
+            return self._eval_policy_coverage_min(graph, rule)
+        return RuleResult(
+            name=rule.name,
+            rule_type=rule.type,
+            passed=False,
+            detail=f"unsupported rule type {rule.type!r}",
+        )
+
+    def _eval_query_max(self, graph: SecurityGraph, rule: GateRule) -> RuleResult:
+        if not rule.query:
+            raise GateError(
+                f"rule {rule.name!r}: type=query_max requires `query`",
+                code="GATE_ERROR",
+            )
+        max_rows = rule.max_rows if rule.max_rows is not None else 0
+        try:
+            result = self._queries.run(graph, rule.query)
+        except UnknownQueryError as exc:
+            raise GateError(
+                f"rule {rule.name!r}: {exc}",
+                code="GATE_ERROR",
+                hint="Run `appsec-kg list-queries` to see available queries.",
+            ) from exc
+
+        rows = result.rows
+        if rule.filter:
+            rows = [row for row in rows if all(str(row.get(k)) == v for k, v in rule.filter.items())]
+        passed = len(rows) <= max_rows
+        detail = f"{len(rows)} row(s) in {rule.query!r} (max={max_rows})"
+        if rule.filter:
+            detail += f" with filter {rule.filter}"
+        return RuleResult(
+            name=rule.name,
+            rule_type=rule.type,
+            passed=passed,
+            detail=detail,
+            evidence={"row_count": len(rows), "max_rows": max_rows},
+        )
+
+    def _eval_min_score(self, graph: SecurityGraph, rule: GateRule) -> RuleResult:
+        threshold = rule.threshold if rule.threshold is not None else 0
+        scores = self._scoring.score_applications(graph)
+        if not scores:
+            return RuleResult(
+                name=rule.name,
+                rule_type=rule.type,
+                passed=True,
+                detail=f"no applications scored; threshold={threshold} satisfied vacuously",
+            )
+        breaches = [s for s in scores if s.score() < threshold]
+        passed = not breaches
+        if passed:
+            detail = f"all {len(scores)} application(s) >= {threshold}"
+        else:
+            worst = min(breaches, key=lambda s: s.score())
+            detail = (
+                f"{len(breaches)} application(s) below {threshold}: "
+                f"e.g. {worst.application_name} score={worst.score()}"
+            )
+        return RuleResult(
+            name=rule.name,
+            rule_type=rule.type,
+            passed=passed,
+            detail=detail,
+            evidence={"threshold": threshold, "breaches": len(breaches)},
+        )
+
+    def _eval_max_severity(self, graph: SecurityGraph, rule: GateRule) -> RuleResult:
+        if not rule.severity:
+            raise GateError(
+                f"rule {rule.name!r}: type=max_severity requires `severity`",
+                code="GATE_ERROR",
+            )
+        cap = _SEVERITY_RANK[rule.severity]
+        target_status = rule.finding_status or "open"
+        breaches: list[Finding] = []
+        for finding in graph.nodes_by_kind(EntityKind.FINDING):
+            if not isinstance(finding, Finding):
+                continue
+            if target_status and finding.finding_status is not FindingStatus(target_status):
+                continue
+            if _SEVERITY_RANK[finding.severity.value] > cap:
+                breaches.append(finding)
+        passed = not breaches
+        if passed:
+            detail = f"no {target_status} findings above severity={rule.severity}"
+        else:
+            sample = breaches[0]
+            detail = (
+                f"{len(breaches)} finding(s) above severity={rule.severity}; "
+                f"e.g. {sample.id} ({sample.severity.value})"
+            )
+        return RuleResult(
+            name=rule.name,
+            rule_type=rule.type,
+            passed=passed,
+            detail=detail,
+            evidence={
+                "severity_cap": rule.severity,
+                "status_filter": target_status,
+                "breaches": len(breaches),
+            },
+        )
+
+    def _eval_policy_coverage_min(
+        self, graph: SecurityGraph, rule: GateRule
+    ) -> RuleResult:
+        if not rule.control_family or rule.min_coverage_pct is None:
+            raise GateError(
+                f"rule {rule.name!r}: policy_coverage_min requires `control_family` and `min_coverage_pct`",
+                code="GATE_ERROR",
+            )
+        applications = graph.nodes_by_kind(EntityKind.APPLICATION)
+        if not applications:
+            return RuleResult(
+                name=rule.name,
+                rule_type=rule.type,
+                passed=True,
+                detail="no applications in graph; coverage satisfied vacuously",
+            )
+        target_family = rule.control_family.lower()
+        covered = 0
+        for app in applications:
+            for control in graph.nodes_by_kind(EntityKind.CONTROL):
+                if not isinstance(control, Control):
+                    continue
+                if (
+                    control.enforced
+                    and control.control_family.lower() == target_family
+                    and app.id in control.covers_application_ids
+                ):
+                    covered += 1
+                    break
+        pct = int(round((covered / len(applications)) * 100))
+        passed = pct >= rule.min_coverage_pct
+        detail = (
+            f"{rule.control_family!r} control coverage = {pct}% "
+            f"({covered}/{len(applications)} apps, min={rule.min_coverage_pct}%)"
+        )
+        return RuleResult(
+            name=rule.name,
+            rule_type=rule.type,
+            passed=passed,
+            detail=detail,
+            evidence={"coverage_pct": pct, "min_pct": rule.min_coverage_pct},
+        )
+
+
+def render_gate_table(result: GateResult) -> str:
+    verdict = "PASS" if result.passed else "FAIL"
+    lines = [f"appsec-kg gate: {verdict}"]
+    message = result.on_pass_message if result.passed else result.on_fail_message
+    if message:
+        lines.append(message)
+    if result.violations:
+        lines.append("")
+        lines.append("Violations:")
+        for r in result.violations:
+            lines.append(f"  ! [{r.rule_type}] {r.name}: {r.detail}")
+    if result.passes:
+        lines.append("")
+        lines.append("Passes:")
+        for r in result.passes:
+            lines.append(f"  - [{r.rule_type}] {r.name}: {r.detail}")
+    if not result.rules:
+        lines.append("")
+        lines.append("No rules defined in policy - passing vacuously.")
+    return "\n".join(lines) + "\n"
+
+
+__all__ = [
+    "GateResult",
+    "GateService",
+    "RuleResult",
+    "load_policy",
+    "render_gate_table",
+]

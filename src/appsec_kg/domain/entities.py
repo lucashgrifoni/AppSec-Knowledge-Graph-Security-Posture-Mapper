@@ -1,0 +1,391 @@
+"""Typed domain entities for the AppSec Knowledge Graph.
+
+Every entity inherits from :class:`Entity`, which carries the provenance and
+schema-version fields that downstream consumers (graph store, exporters,
+future UI) rely on.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from appsec_kg.domain.enums import (
+    ConfidenceLevel,
+    Criticality,
+    EntityKind,
+    Environment,
+    ExceptionStatus,
+    ExposureType,
+    FindingStatus,
+    Severity,
+    VexJustification,
+    VexState,
+)
+
+SCHEMA_VERSION = "1.1.0"
+
+
+class Provenance(BaseModel):
+    """Where a piece of data came from.
+
+    Every ingested entity must carry this so exports and reports remain auditable.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: str = Field(
+        ...,
+        description="Short identifier of the source (e.g. 'catalog.applications.yaml', 'sarif', 'cyclonedx').",
+    )
+    source_path: str | None = Field(
+        default=None,
+        description="Original file path inside the workspace (relative).",
+    )
+    ingested_at: datetime = Field(
+        ...,
+        description="Wall-clock time the parser emitted this entity.",
+    )
+    parser: str = Field(
+        ...,
+        description="Name of the parser/adapter that produced the entity.",
+    )
+    parser_version: str = Field(
+        default=SCHEMA_VERSION,
+        description="Version of the parser that produced the entity.",
+    )
+
+
+class Entity(BaseModel):
+    """Base class for all domain entities."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(..., min_length=1, description="Stable canonical identifier.")
+    kind: EntityKind = Field(..., description="Discriminator for the entity subtype.")
+    name: str = Field(..., min_length=1, description="Human-readable name.")
+    description: str | None = Field(default=None)
+    schema_version: str = Field(default=SCHEMA_VERSION)
+    observed_at: datetime = Field(..., description="When the source reported this entity.")
+    confidence: ConfidenceLevel = Field(default=ConfidenceLevel.HIGH)
+    status: str | None = Field(
+        default=None,
+        description="Subtype-specific lifecycle state, if any.",
+    )
+    labels: dict[str, str] = Field(default_factory=dict)
+    provenance: Provenance
+
+    @field_validator("id")
+    @classmethod
+    def _id_must_be_trimmed(cls, value: str) -> str:
+        stripped = value.strip()
+        if stripped != value:
+            raise ValueError("id must not contain leading or trailing whitespace")
+        if " " in stripped:
+            raise ValueError("id must not contain spaces; use ':', '.' or '-' as separators")
+        return stripped
+
+
+# ---------------------------------------------------------------------------
+# Organization / catalog entities
+# ---------------------------------------------------------------------------
+
+
+class Owner(Entity):
+    kind: Literal[EntityKind.OWNER] = EntityKind.OWNER
+    team: str = Field(..., description="Team name (immutable identifier for the group).")
+    contact: str | None = Field(
+        default=None,
+        description="Primary contact channel, e.g. email or chat handle.",
+    )
+
+
+class Application(Entity):
+    kind: Literal[EntityKind.APPLICATION] = EntityKind.APPLICATION
+    criticality: Criticality = Field(default=Criticality.MEDIUM)
+    owner_id: str | None = Field(default=None, description="id of an Owner entity")
+    business_unit: str | None = None
+    environments: list[Environment] = Field(default_factory=list)
+    exposure: ExposureType = Field(default=ExposureType.INTERNAL)
+
+
+class Repository(Entity):
+    kind: Literal[EntityKind.REPOSITORY] = EntityKind.REPOSITORY
+    url: str | None = None
+    default_branch: str = Field(default="main")
+    owner_id: str | None = Field(default=None, description="id of an Owner entity")
+    application_id: str | None = Field(
+        default=None,
+        description="id of the Application this repository belongs to",
+    )
+
+
+class Service(Entity):
+    kind: Literal[EntityKind.SERVICE] = EntityKind.SERVICE
+    application_id: str
+    exposure: ExposureType = Field(default=ExposureType.INTERNAL)
+    environment: Environment = Field(default=Environment.PRODUCTION)
+
+
+class Pipeline(Entity):
+    kind: Literal[EntityKind.PIPELINE] = EntityKind.PIPELINE
+    repository_id: str
+    platform: str = Field(..., description="e.g. 'github-actions', 'gitlab-ci', 'jenkins'")
+    has_sbom: bool = False
+    has_code_scanning: bool = False
+    has_secret_scanning: bool = False
+    last_run_at: datetime | None = None
+
+
+class Artifact(Entity):
+    kind: Literal[EntityKind.ARTIFACT] = EntityKind.ARTIFACT
+    pipeline_id: str | None = None
+    application_id: str | None = None
+    artifact_type: str = Field(..., description="e.g. 'container', 'wheel', 'jar', 'binary'")
+    version: str | None = None
+    digest: str | None = None
+
+
+class Dependency(Entity):
+    kind: Literal[EntityKind.DEPENDENCY] = EntityKind.DEPENDENCY
+    package_name: str
+    version: str
+    ecosystem: str = Field(..., description="e.g. 'pypi', 'npm', 'maven', 'nuget'")
+    purl: str | None = Field(default=None, description="Package URL, if known.")
+    direct: bool = True
+
+
+class Vulnerability(Entity):
+    kind: Literal[EntityKind.VULNERABILITY] = EntityKind.VULNERABILITY
+    cve_id: str | None = None
+    ghsa_id: str | None = None
+    cwe_ids: list[str] = Field(default_factory=list)
+    severity: Severity
+    published_at: datetime | None = None
+    summary: str | None = None
+    epss_score: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "EPSS v4 probability of exploitation in the next 30 days (0.0 - 1.0). "
+            "Populated when the user supplies --epss-feed at ingest time."
+        ),
+    )
+    epss_percentile: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="EPSS percentile (0.0 - 1.0) - how this CVE compares to all scored CVEs.",
+    )
+    epss_observed_at: datetime | None = Field(
+        default=None,
+        description="Timestamp of the EPSS snapshot the score was read from.",
+    )
+    kev_listed: bool = Field(
+        default=False,
+        description="True when this CVE appears in the CISA Known Exploited Vulnerabilities catalog.",
+    )
+    kev_added_at: datetime | None = Field(
+        default=None,
+        description="Date the CVE was first added to the CISA KEV catalog.",
+    )
+    kev_short_description: str | None = Field(
+        default=None,
+        description="Short description from the CISA KEV entry, if any.",
+    )
+    kev_ransomware_use: bool | None = Field(
+        default=None,
+        description="Whether CISA has observed ransomware campaign use of this CVE.",
+    )
+
+    @field_validator("epss_percentile")
+    @classmethod
+    def _epss_consistency(cls, value: float | None, info: Any) -> float | None:
+        # If one EPSS field is set, both score and percentile should be set together.
+        # This validator runs after `epss_score`; mismatched cases raise early.
+        if value is None:
+            return value
+        if info.data.get("epss_score") is None:
+            raise ValueError("epss_percentile requires epss_score to be set as well")
+        return value
+
+
+class Finding(Entity):
+    kind: Literal[EntityKind.FINDING] = EntityKind.FINDING
+    severity: Severity
+    finding_status: FindingStatus = FindingStatus.OPEN
+    rule_id: str | None = None
+    tool: str = Field(..., description="Originating tool, e.g. 'semgrep', 'trivy', 'bandit'.")
+    location: str | None = Field(
+        default=None,
+        description="File path or resource identifier where the finding was raised.",
+    )
+    fingerprint: str | None = Field(
+        default=None,
+        min_length=8,
+        description=(
+            "Stable hash that survives reordering of SARIF results, re-runs of the scanner, "
+            "and trivial file moves. Used for dedup, diff and baseline."
+        ),
+    )
+    first_seen_at: datetime | None = Field(
+        default=None,
+        description="First time this fingerprint was observed in the workspace.",
+    )
+    last_seen_at: datetime | None = Field(
+        default=None,
+        description="Most recent time this fingerprint was observed.",
+    )
+    application_id: str | None = None
+    repository_id: str | None = None
+    pipeline_id: str | None = None
+    dependency_id: str | None = None
+    vulnerability_id: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Controls, policies, exceptions
+# ---------------------------------------------------------------------------
+
+
+class Control(Entity):
+    kind: Literal[EntityKind.CONTROL] = EntityKind.CONTROL
+    control_family: str = Field(
+        ..., description="e.g. 'SAST', 'SCA', 'Secrets', 'DAST', 'ThreatModel'"
+    )
+    enforced: bool = True
+    policy_ids: list[str] = Field(default_factory=list)
+    covers_application_ids: list[str] = Field(default_factory=list)
+
+
+class Policy(Entity):
+    kind: Literal[EntityKind.POLICY] = EntityKind.POLICY
+    framework: str | None = Field(
+        default=None, description="e.g. 'ISO27001', 'SOC2', 'OWASP-SAMM'."
+    )
+    required_for: list[Criticality] = Field(default_factory=list)
+
+
+class ExceptionRecord(Entity):
+    kind: Literal[EntityKind.EXCEPTION] = EntityKind.EXCEPTION
+    exception_status: ExceptionStatus = ExceptionStatus.ACTIVE
+    expires_at: datetime | None = None
+    approver: str | None = None
+    reason: str | None = None
+    finding_ids: list[str] = Field(default_factory=list)
+    control_ids: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Release, evidence, threat model, environment, exposure
+# ---------------------------------------------------------------------------
+
+
+class Release(Entity):
+    kind: Literal[EntityKind.RELEASE] = EntityKind.RELEASE
+    application_id: str
+    version: str
+    released_at: datetime | None = None
+    change_ticket: str | None = None
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class Evidence(Entity):
+    kind: Literal[EntityKind.EVIDENCE] = EntityKind.EVIDENCE
+    evidence_type: str = Field(
+        ..., description="e.g. 'sbom', 'sast-report', 'pentest', 'threat-model'"
+    )
+    reference: str | None = Field(default=None, description="File path or external URI.")
+    collected_at: datetime | None = None
+
+
+class ThreatModel(Entity):
+    kind: Literal[EntityKind.THREAT_MODEL] = EntityKind.THREAT_MODEL
+    application_id: str
+    methodology: str = Field(default="STRIDE")
+    last_reviewed_at: datetime | None = None
+
+
+class EnvironmentEntity(Entity):
+    kind: Literal[EntityKind.ENVIRONMENT] = EntityKind.ENVIRONMENT
+    environment_type: Environment = Environment.PRODUCTION
+    region: str | None = None
+
+
+class Exposure(Entity):
+    kind: Literal[EntityKind.EXPOSURE] = EntityKind.EXPOSURE
+    exposure_type: ExposureType = ExposureType.INTERNAL
+    target_id: str = Field(
+        ...,
+        description="id of the application or service whose exposure this describes.",
+    )
+    endpoint: str | None = None
+
+
+class VexStatement(Entity):
+    """A VEX (Vulnerability Exploitability eXchange) statement.
+
+    Each statement asserts a vendor or owner conclusion about the
+    exploitability of a vulnerability against a product. Backed by either
+    CycloneDX VEX 1.5 (``vulnerabilities[].analysis``) or OpenVEX 0.x.
+    """
+
+    kind: Literal[EntityKind.VEX] = EntityKind.VEX
+    state: VexState
+    justification: VexJustification | None = None
+    issuer: str = Field(..., min_length=1, description="Author of the VEX statement.")
+    issued_at: datetime = Field(..., description="When the statement was issued.")
+    affected_vulnerability_id: str = Field(
+        ...,
+        description="External vulnerability id the statement applies to (CVE/GHSA/OSV).",
+    )
+    affected_target_id: str | None = Field(
+        default=None,
+        description="Optional purl, product id, or package identifier the statement scopes to.",
+    )
+    response: list[str] = Field(
+        default_factory=list,
+        description="Recommended/applied responses, e.g. 'workaround_available', 'will_not_fix'.",
+    )
+    statement_format: Literal["cyclonedx_vex", "openvex"] = Field(
+        ...,
+        description="Originating VEX format.",
+    )
+
+
+ENTITY_KIND_TO_CLASS: dict[EntityKind, type[Entity]] = {
+    EntityKind.APPLICATION: Application,
+    EntityKind.REPOSITORY: Repository,
+    EntityKind.SERVICE: Service,
+    EntityKind.PIPELINE: Pipeline,
+    EntityKind.ARTIFACT: Artifact,
+    EntityKind.DEPENDENCY: Dependency,
+    EntityKind.VULNERABILITY: Vulnerability,
+    EntityKind.FINDING: Finding,
+    EntityKind.OWNER: Owner,
+    EntityKind.CONTROL: Control,
+    EntityKind.POLICY: Policy,
+    EntityKind.EXCEPTION: ExceptionRecord,
+    EntityKind.RELEASE: Release,
+    EntityKind.EVIDENCE: Evidence,
+    EntityKind.THREAT_MODEL: ThreatModel,
+    EntityKind.ENVIRONMENT: EnvironmentEntity,
+    EntityKind.EXPOSURE: Exposure,
+    EntityKind.VEX: VexStatement,
+}
+
+
+def entity_from_dict(payload: dict[str, Any]) -> Entity:
+    """Instantiate the right subclass based on the ``kind`` discriminator."""
+    kind_value = payload.get("kind")
+    if kind_value is None:
+        raise ValueError("entity payload missing 'kind' discriminator")
+    try:
+        kind = EntityKind(kind_value)
+    except ValueError as exc:
+        raise ValueError(f"unknown entity kind: {kind_value!r}") from exc
+    entity_cls = ENTITY_KIND_TO_CLASS[kind]
+    return entity_cls.model_validate(payload)

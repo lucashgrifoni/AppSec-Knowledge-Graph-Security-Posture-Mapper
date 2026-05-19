@@ -1,0 +1,147 @@
+"""Explainable posture scoring.
+
+Every score factor carries a rule id, human-readable description, integer impact
+(+/-), the related entity id and a pointer to evidence/provenance. The final
+score is clamped to [0, 100] and mapped to a letter grade. Scoring is
+deterministic: re-running the same graph produces the same factors in the same
+order.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class ScoreFactor:
+    rule_id: str
+    description: str
+    impact: int
+    related_entity_id: str | None = None
+    evidence: dict[str, Any] = field(default_factory=dict)
+
+    def sign(self) -> str:
+        return "+" if self.impact >= 0 else ""
+
+
+@dataclass
+class ApplicationScore:
+    application_id: str
+    application_name: str
+    criticality: str
+    exposure: str
+    base: int
+    bonus_cap: int
+    positive_factors: list[ScoreFactor] = field(default_factory=list)
+    negative_factors: list[ScoreFactor] = field(default_factory=list)
+
+    def raw_positive(self) -> int:
+        return sum(f.impact for f in self.positive_factors)
+
+    def raw_negative(self) -> int:
+        return sum(f.impact for f in self.negative_factors)
+
+    def applied_positive(self) -> int:
+        """Bonus actually added (capped)."""
+        return min(self.raw_positive(), self.bonus_cap)
+
+    def score(self) -> int:
+        total = self.base + self.applied_positive() + self.raw_negative()
+        return max(0, min(100, total))
+
+    def grade(self) -> str:
+        s = self.score()
+        if s >= 90:
+            return "A"
+        if s >= 75:
+            return "B"
+        if s >= 60:
+            return "C"
+        if s >= 45:
+            return "D"
+        return "F"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "application_id": self.application_id,
+            "application_name": self.application_name,
+            "criticality": self.criticality,
+            "exposure": self.exposure,
+            "score": self.score(),
+            "grade": self.grade(),
+            "base": self.base,
+            "positive_applied": self.applied_positive(),
+            "positive_raw": self.raw_positive(),
+            "bonus_cap": self.bonus_cap,
+            "negative": self.raw_negative(),
+            "positive_factors": [
+                {
+                    "rule_id": f.rule_id,
+                    "description": f.description,
+                    "impact": f.impact,
+                    "related_entity_id": f.related_entity_id,
+                    "evidence": f.evidence,
+                }
+                for f in self.positive_factors
+            ],
+            "negative_factors": [
+                {
+                    "rule_id": f.rule_id,
+                    "description": f.description,
+                    "impact": f.impact,
+                    "related_entity_id": f.related_entity_id,
+                    "evidence": f.evidence,
+                }
+                for f in self.negative_factors
+            ],
+        }
+
+
+SCORING_BASE = 100
+BONUS_CAP = 15
+GRADE_ORDER = ["A", "B", "C", "D", "F"]
+
+
+@dataclass
+class PenaltyAccumulator:
+    """Tracks how many negative score points have already been applied within a single cap budget.
+
+    ``applied`` is always <= 0 because it accumulates penalties (negative integers).
+    A ``cap`` is also a negative integer that bounds how negative ``applied`` can get.
+    """
+
+    applied: int = 0
+
+    def remaining(self, cap: int) -> int:
+        """How many more negative points can still be applied before hitting ``cap``."""
+        return cap - self.applied
+
+    def is_exhausted(self, cap: int) -> bool:
+        return self.applied <= cap
+
+
+def apply_capped_penalty(state: PenaltyAccumulator, penalty: int, cap: int) -> int | None:
+    """Apply ``penalty`` (<= 0) to ``state`` without crossing ``cap`` (<= 0).
+
+    Returns the real impact applied (a non-positive integer), or ``None`` when the cap
+    has already been reached.
+
+    Examples
+    --------
+    >>> apply_capped_penalty(PenaltyAccumulator(), -20, -40)
+    -20
+    >>> apply_capped_penalty(PenaltyAccumulator(applied=-20), -20, -40)
+    -20
+    >>> apply_capped_penalty(PenaltyAccumulator(applied=-40), -20, -40) is None
+    True
+    >>> apply_capped_penalty(PenaltyAccumulator(applied=-30), -20, -40)
+    -10
+    """
+    if state.is_exhausted(cap):
+        return None
+    # ``cap - state.applied`` is the most negative impact still allowed.
+    # max() picks the less-negative value between the requested penalty and the remaining budget.
+    impact = max(penalty, cap - state.applied)
+    state.applied += impact
+    return impact

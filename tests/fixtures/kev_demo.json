@@ -1,0 +1,25 @@
+{
+  "title": "Demo CISA Catalog of Known Exploited Vulnerabilities",
+  "catalogVersion": "2026.05.18",
+  "dateReleased": "2026-05-18T15:30:00.000Z",
+  "vulnerabilities": [
+    {
+      "cveID": "CVE-2021-44999",
+      "vendorProject": "Demo",
+      "product": "log-component",
+      "vulnerabilityName": "Demo log injection used in active campaigns",
+      "dateAdded": "2024-09-01",
+      "shortDescription": "Synthetic KEV entry for the demo workspace.",
+      "knownRansomwareCampaignUse": "Known"
+    },
+    {
+      "cveID": "CVE-2022-98765",
+      "vendorProject": "Demo",
+      "product": "auth-utils",
+      "vulnerabilityName": "Demo auth bypass",
+      "dateAdded": "2025-02-12",
+      "shortDescription": "Synthetic KEV entry covering an internal demo CVE.",
+      "knownRansomwareCampaignUse": "Unknown"
+    }
+  ]
+}

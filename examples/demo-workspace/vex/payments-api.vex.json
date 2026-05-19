@@ -1,0 +1,31 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-05-01T12:00:00Z",
+    "tools": [
+      { "vendor": "Payments Platform Security", "name": "manual-vex", "version": "1.0.0" }
+    ],
+    "component": {
+      "bom-ref": "app:payments-api",
+      "type": "application",
+      "name": "payments-api"
+    }
+  },
+  "vulnerabilities": [
+    {
+      "id": "CVE-2020-11023",
+      "ratings": [],
+      "analysis": {
+        "state": "not_affected",
+        "justification": "vulnerable_code_not_in_execute_path",
+        "detail": "The vulnerable jQuery path is only reachable from a deprecated admin page that is not deployed in this service.",
+        "response": ["will_not_fix"]
+      },
+      "affects": [
+        { "ref": "pkg:pypi/lodash-compat@4.17.15" }
+      ]
+    }
+  ]
+}

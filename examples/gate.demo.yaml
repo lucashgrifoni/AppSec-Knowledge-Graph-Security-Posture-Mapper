@@ -1,0 +1,33 @@
+version: "1.0"
+
+rules:
+  - name: no-critical-findings-uncovered
+    type: query_max
+    query: critical-findings-without-control
+    max_rows: 0
+    description: Block when any open critical finding has no active exception.
+
+  - name: no-kev-on-internet-facing-apps
+    type: query_max
+    query: kev-exposed-applications
+    filter:
+      exposure: internet_facing
+    max_rows: 0
+    description: CISA KEV-listed CVEs on internet-facing apps are blockers.
+
+  - name: minimum-application-score
+    type: min_score
+    by: application
+    threshold: 50
+    description: No application may ship below score 50.
+
+  - name: no-expired-exceptions
+    type: query_max
+    query: expired-exceptions
+    max_rows: 0
+    description: Expired exceptions must be revoked or renewed.
+
+on_pass:
+  message: "appsec-kg gate PASSED."
+on_fail:
+  message: "appsec-kg gate FAILED. Resolve the violations below before merging."

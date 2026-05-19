@@ -1,0 +1,21 @@
+services:
+  - id: service:payments-api
+    name: payments-api
+    application_id: app:payments-api
+    exposure: internet_facing
+    environment: production
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: service:admin-portal
+    name: admin-portal
+    application_id: app:admin-portal
+    exposure: internal
+    environment: production
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: service:marketing-site
+    name: marketing-site
+    application_id: app:marketing-site
+    exposure: internet_facing
+    environment: production
+    observed_at: "2026-04-01T00:00:00Z"

@@ -1,0 +1,39 @@
+{
+  "$id": "https://appsec-kg.dev/schemas/repositories.yaml.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Workspace input file. Top-level key 'repositories' carries a list of Repository entities. The companion entity schema Repository.schema.json describes the post-ingest shape (after the parser adds `provenance`, `schema_version` and `kind`).",
+  "properties": {
+    "repositories": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "repositories"
+  ],
+  "title": "repositories.yaml",
+  "type": "object"
+}

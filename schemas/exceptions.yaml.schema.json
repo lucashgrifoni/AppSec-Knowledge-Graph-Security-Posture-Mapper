@@ -1,0 +1,39 @@
+{
+  "$id": "https://appsec-kg.dev/schemas/exceptions.yaml.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Workspace input file. Top-level key 'exceptions' carries a list of ExceptionRecord entities. The companion entity schema ExceptionRecord.schema.json describes the post-ingest shape (after the parser adds `provenance`, `schema_version` and `kind`).",
+  "properties": {
+    "exceptions": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "exceptions"
+  ],
+  "title": "exceptions.yaml",
+  "type": "object"
+}

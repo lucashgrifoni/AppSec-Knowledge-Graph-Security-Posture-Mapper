@@ -1,0 +1,18 @@
+owners:
+  - id: owner:payments-team
+    name: Payments Team
+    team: payments-team
+    contact: payments-team@example.internal
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: owner:platform-team
+    name: Platform Team
+    team: platform-team
+    contact: platform-team@example.internal
+    observed_at: "2026-04-01T00:00:00Z"
+
+  - id: owner:marketing-team
+    name: Marketing Team
+    team: marketing-team
+    contact: marketing-team@example.internal
+    observed_at: "2026-04-01T00:00:00Z"

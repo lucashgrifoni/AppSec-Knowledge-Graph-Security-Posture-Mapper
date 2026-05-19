@@ -1,0 +1,23 @@
+exceptions:
+  # Active exception for the log4j-compat critical CVE on payments-api.
+  - id: exception:payments-api-log4j
+    name: Payments API log4j-compat exception
+    exception_status: active
+    expires_at: "2026-12-31T23:59:59Z"
+    approver: ciso@example.internal
+    reason: Upgrade blocked by legacy plugin; compensating WAF rule in place.
+    finding_ids: []
+    control_ids: [control:sca-dependabot]
+    observed_at: "2026-03-15T00:00:00Z"
+
+  # EXPIRED exception on admin-portal's SQL injection finding.
+  # Expected to be surfaced by `expired-exceptions`.
+  - id: exception:admin-portal-sqli
+    name: Admin Portal SQLi exception
+    exception_status: expired
+    expires_at: "2026-03-31T00:00:00Z"
+    approver: appsec-lead@example.internal
+    reason: Refactor deferred to next quarter.
+    finding_ids: [finding:admin-portal:sql-injection]
+    control_ids: []
+    observed_at: "2026-01-15T00:00:00Z"

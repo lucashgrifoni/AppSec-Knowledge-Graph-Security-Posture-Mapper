@@ -1,0 +1,9 @@
+# Global maintainer
+* @lucashgrifoni
+
+# Domain model and scoring rules deserve a second look from the maintainer
+/src/appsec_kg/domain/ @lucashgrifoni
+/src/appsec_kg/application/scoring_service.py @lucashgrifoni
+
+# Docs
+/docs/ @lucashgrifoni

@@ -1,0 +1,95 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "serialNumber": "urn:uuid:0e1f2a3b-4c5d-6e7f-8091-a2b3c4d5e6f7",
+  "metadata": {
+    "timestamp": "2026-04-20T12:00:00Z",
+    "tools": [
+      { "vendor": "CycloneDX", "name": "cyclonedx-py", "version": "4.0.0" }
+    ],
+    "component": {
+      "bom-ref": "app:payments-api",
+      "type": "application",
+      "name": "payments-api",
+      "version": "2.3.0"
+    },
+    "properties": [
+      { "name": "application_id", "value": "app:payments-api" }
+    ]
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:pypi/requests@2.31.0",
+      "type": "library",
+      "name": "requests",
+      "version": "2.31.0",
+      "purl": "pkg:pypi/requests@2.31.0",
+      "scope": "required"
+    },
+    {
+      "bom-ref": "pkg:pypi/lodash-compat@4.17.15",
+      "type": "library",
+      "name": "lodash-compat",
+      "version": "4.17.15",
+      "purl": "pkg:pypi/lodash-compat@4.17.15",
+      "scope": "required"
+    },
+    {
+      "bom-ref": "pkg:maven/org.example.log/log4j-compat@2.14.1",
+      "type": "library",
+      "name": "log4j-compat",
+      "version": "2.14.1",
+      "purl": "pkg:maven/org.example.log/log4j-compat@2.14.1",
+      "scope": "required"
+    },
+    {
+      "bom-ref": "pkg:pypi/sqlalchemy@2.0.23",
+      "type": "library",
+      "name": "sqlalchemy",
+      "version": "2.0.23",
+      "purl": "pkg:pypi/sqlalchemy@2.0.23",
+      "scope": "required"
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "bom-ref": "vuln:CVE-2021-44999",
+      "id": "CVE-2021-44999",
+      "source": { "name": "NVD" },
+      "ratings": [
+        {
+          "source": { "name": "NVD" },
+          "score": 10.0,
+          "severity": "critical",
+          "method": "CVSSv3"
+        }
+      ],
+      "cwes": [502],
+      "description": "Synthetic critical RCE in log4j-compat used to demonstrate the internet-facing-critical-dependencies query.",
+      "published": "2026-01-10T00:00:00Z",
+      "affects": [
+        { "ref": "pkg:maven/org.example.log/log4j-compat@2.14.1" }
+      ]
+    },
+    {
+      "bom-ref": "vuln:CVE-2022-98765",
+      "id": "CVE-2022-98765",
+      "source": { "name": "NVD" },
+      "ratings": [
+        {
+          "source": { "name": "NVD" },
+          "score": 9.1,
+          "severity": "critical",
+          "method": "CVSSv3"
+        }
+      ],
+      "cwes": [1321],
+      "description": "Synthetic prototype-pollution in lodash-compat. Demonstrates shared-vulnerable-dependencies across apps.",
+      "published": "2026-02-02T00:00:00Z",
+      "affects": [
+        { "ref": "pkg:pypi/lodash-compat@4.17.15" }
+      ]
+    }
+  ]
+}

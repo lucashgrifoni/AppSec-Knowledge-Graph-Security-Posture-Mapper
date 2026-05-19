@@ -1,0 +1,33 @@
+pipelines:
+  - id: pipeline:payments-api-ci
+    name: payments-api CI
+    repository_id: repo:payments-api
+    platform: github-actions
+    has_sbom: true
+    has_code_scanning: true
+    has_secret_scanning: true
+    last_run_at: "2026-04-20T12:00:00Z"
+    observed_at: "2026-04-20T12:00:00Z"
+
+  # Gap: high-criticality app whose pipeline does NOT produce an SBOM.
+  # Expected to be caught by `pipelines-without-sbom` and scoring rules.
+  - id: pipeline:admin-portal-ci
+    name: admin-portal CI
+    repository_id: repo:admin-portal
+    platform: github-actions
+    has_sbom: false
+    has_code_scanning: true
+    has_secret_scanning: false
+    last_run_at: "2026-04-18T10:30:00Z"
+    observed_at: "2026-04-18T10:30:00Z"
+
+  # Gap: internet-facing app whose pipeline has no code scanning.
+  - id: pipeline:marketing-site-ci
+    name: marketing-site CI
+    repository_id: repo:marketing-site
+    platform: gitlab-ci
+    has_sbom: true
+    has_code_scanning: false
+    has_secret_scanning: false
+    last_run_at: "2026-04-15T09:15:00Z"
+    observed_at: "2026-04-15T09:15:00Z"

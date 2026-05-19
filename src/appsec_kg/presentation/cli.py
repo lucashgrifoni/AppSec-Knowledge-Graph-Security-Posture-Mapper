@@ -1,0 +1,735 @@
+"""Typer CLI entrypoint for appsec-kg."""
+
+from __future__ import annotations
+
+import functools
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, NoReturn
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from appsec_kg import __version__
+from appsec_kg.application.diff_service import (
+    DiffService,
+    diff_exit_code,
+    parse_fail_on,
+    render_diff_table,
+)
+from appsec_kg.application.gate_service import (
+    GateService,
+    load_policy,
+    render_gate_table,
+)
+from appsec_kg.application.graph_service import GraphService
+from appsec_kg.application.ingest_service import IngestService
+from appsec_kg.application.query_service import QueryResult, QueryService
+from appsec_kg.application.report_service import ReportService
+from appsec_kg.application.scoring_service import ScoringService
+from appsec_kg.application.workspace import WorkspaceLayout
+from appsec_kg.domain.scoring import ApplicationScore
+from appsec_kg.errors import AppSecKgError, DiffError, WorkspaceError
+from appsec_kg.infrastructure.exporters.csv_exporter import export_csv_bundle
+from appsec_kg.observability import bind_run_context, clear_context
+from appsec_kg.observability import configure as configure_logging
+
+app = typer.Typer(
+    name="appsec-kg",
+    help=(
+        "AppSec Knowledge Graph / Security Posture Mapper. "
+        "CLI-first MVP for ingesting local AppSec/DevSecOps artifacts, "
+        "building a risk graph, running pre-packaged queries, "
+        "calculating explainable posture scores, and exporting reports."
+    ),
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+console = Console()
+error_console = Console(stderr=True)
+
+_EXIT_CODE_BY_ERROR_CODE: dict[str, int] = {
+    "WORKSPACE_ERROR": 2,
+    "WORKSPACE_NOT_FOUND": 2,
+    "PARSE_ERROR": 2,
+    "INGEST_ERROR": 1,
+    "QUERY_ERROR": 2,
+    "UNKNOWN_QUERY": 2,
+    "GRAPH_NOT_FOUND": 2,
+    "SCORING_ERROR": 1,
+    "EXPORT_ERROR": 1,
+    "GATE_ERROR": 3,
+    "DIFF_ERROR": 1,
+    "VALIDATION_ERROR": 1,
+}
+
+
+def _handle_error(exc: AppSecKgError) -> NoReturn:
+    """Render an AppSecKgError consistently and exit with its mapped code."""
+    error_console.print(f"[bold red]\\[{exc.code}][/bold red] {exc}")
+    if exc.hint:
+        error_console.print(f"[dim]hint: {exc.hint}[/dim]")
+    exit_code = _EXIT_CODE_BY_ERROR_CODE.get(exc.code, 1)
+    raise typer.Exit(code=exit_code)
+
+
+def cli_error_handler(func: Callable[..., Any]) -> Callable[..., Any]:
+    """Wrap a Typer command so any AppSecKgError is rendered uniformly."""
+
+    @functools.wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return func(*args, **kwargs)
+        except AppSecKgError as exc:
+            _handle_error(exc)
+
+    return wrapper
+
+
+def _print_version(value: bool) -> None:
+    if value:
+        console.print(f"appsec-kg {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: bool = typer.Option(  # noqa: ARG001
+        False,
+        "--version",
+        help="Show the appsec-kg version and exit.",
+        callback=_print_version,
+        is_eager=True,
+    ),
+    log_format: str = typer.Option(
+        "auto",
+        "--log-format",
+        help="Log format: auto (TTY -> console, otherwise JSON), console, or json.",
+        case_sensitive=False,
+    ),
+    log_level: str = typer.Option(
+        "INFO",
+        "--log-level",
+        help="Log level: DEBUG, INFO, WARNING, ERROR.",
+        case_sensitive=False,
+    ),
+) -> None:
+    """AppSec Knowledge Graph / Security Posture Mapper."""
+    fmt = log_format.lower()
+    if fmt not in ("auto", "console", "json"):
+        raise typer.BadParameter(
+            f"--log-format must be one of auto|console|json, got {log_format!r}"
+        )
+    configure_logging(level=log_level.upper(), format=fmt)
+    clear_context()
+    bind_run_context()
+
+
+@app.command("version")
+def version_cmd() -> None:
+    """Print the installed appsec-kg version and exit."""
+    console.print(f"appsec-kg {__version__}")
+
+
+@app.command("init")
+def init_cmd(
+    workspace: Path = typer.Argument(
+        ...,
+        help="Path to the workspace directory to scaffold.",
+    ),
+) -> None:
+    """Create the standard workspace folder layout (no-op if it already exists)."""
+    target = workspace.resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    layout = WorkspaceLayout(root=target)
+    for directory in [
+        layout.catalog_dir,
+        layout.pipelines_file.parent,
+        layout.findings_dir,
+        layout.sbom_dir,
+        layout.controls_dir,
+        layout.releases_file.parent,
+    ]:
+        directory.mkdir(parents=True, exist_ok=True)
+    console.print(f"[green]workspace ready:[/green] {target}")
+
+
+@app.command("validate")
+@cli_error_handler
+def validate_cmd(
+    workspace: Path = typer.Argument(..., help="Workspace root directory."),
+) -> None:
+    """Parse every file in the workspace and report files found / missing / invalid."""
+    service = IngestService()
+    try:
+        bundle = service.ingest(workspace)
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="WORKSPACE_NOT_FOUND",
+            hint="Run `appsec-kg init <path>` to scaffold the layout.",
+        ) from exc
+
+    layout = WorkspaceLayout(root=workspace.resolve())
+    _print_file_inventory(layout)
+    _print_counts(bundle.counts())
+    _print_issues(bundle.issues)
+
+    if bundle.has_errors():
+        raise typer.Exit(code=1)
+
+
+@app.command("ingest")
+@cli_error_handler
+def ingest_cmd(
+    workspace: Path = typer.Argument(..., help="Workspace root directory."),
+    out: Path = typer.Option(
+        Path("build/graph.json"),
+        "--out",
+        "-o",
+        help="Path for the generated graph.json file.",
+    ),
+    epss_feed: Path | None = typer.Option(
+        None,
+        "--epss-feed",
+        help=(
+            "Optional EPSS v4 snapshot (FIRST.org CSV or JSON) to enrich "
+            "vulnerabilities with exploit probability."
+        ),
+    ),
+    kev_feed: Path | None = typer.Option(
+        None,
+        "--kev-feed",
+        help=("Optional CISA KEV catalog JSON to flag known-exploited vulnerabilities."),
+    ),
+) -> None:
+    """Ingest a workspace and write a deterministic graph.json."""
+    ingest_service = IngestService()
+    try:
+        bundle = ingest_service.ingest(
+            workspace,
+            epss_feed_path=epss_feed,
+            kev_feed_path=kev_feed,
+        )
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="WORKSPACE_NOT_FOUND",
+            hint="Run `appsec-kg init <path>` to scaffold the layout.",
+        ) from exc
+
+    if bundle.has_errors():
+        error_console.print(
+            "[red]ingest aborted: workspace has validation errors "
+            "(run `appsec-kg validate` to inspect them).[/red]"
+        )
+        raise typer.Exit(code=1)
+
+    graph_service = GraphService()
+    graph = graph_service.build(bundle)
+    written_path = graph_service.export(
+        graph,
+        output_path=out.resolve(),
+        bundle=bundle,
+        workspace_root=str(workspace.resolve()),
+    )
+    console.print(
+        f"[green]graph written[/green] nodes={len(graph.entities)} "
+        f"edges={len(graph.relationships)} path={written_path}"
+    )
+
+
+def _print_file_inventory(layout: WorkspaceLayout) -> None:
+    table = Table(title="Workspace files", show_lines=False)
+    table.add_column("Path", no_wrap=False)
+    table.add_column("Status")
+
+    expected = [
+        layout.applications_file,
+        layout.owners_file,
+        layout.repositories_file,
+        layout.services_file,
+        layout.pipelines_file,
+        layout.policies_file,
+        layout.controls_file,
+        layout.exceptions_file,
+        layout.releases_file,
+    ]
+    for path in expected:
+        status = "[green]found[/green]" if path.is_file() else "[yellow]missing[/yellow]"
+        table.add_row(layout.relative(path), status)
+    for sarif_path in layout.sarif_files():
+        table.add_row(layout.relative(sarif_path), "[green]found[/green]")
+    for sbom_path in layout.sbom_files():
+        table.add_row(layout.relative(sbom_path), "[green]found[/green]")
+    console.print(table)
+
+
+def _print_counts(counts: dict[str, int]) -> None:
+    table = Table(title="Parsed entities", show_lines=False)
+    table.add_column("Kind")
+    table.add_column("Count", justify="right")
+    for key in sorted(counts):
+        table.add_row(key, str(counts[key]))
+    console.print(table)
+
+
+def _print_issues(issues) -> None:  # noqa: ANN001 - accepts Sequence[ValidationIssue]
+    if not issues:
+        console.print("[green]No validation issues.[/green]")
+        return
+    errors = sum(1 for i in issues if i.level == "error")
+    warnings = sum(1 for i in issues if i.level == "warning")
+    infos = sum(1 for i in issues if i.level == "info")
+
+    table = Table(title=f"Validation ({errors} errors, {warnings} warnings, {infos} info)")
+    table.add_column("Level")
+    table.add_column("Code")
+    table.add_column("Path")
+    table.add_column("Entity")
+    table.add_column("Message")
+    for issue in issues:
+        color = {"error": "red", "warning": "yellow", "info": "blue"}[issue.level]
+        table.add_row(
+            f"[{color}]{issue.level}[/{color}]",
+            issue.code,
+            issue.source_path or "",
+            issue.entity_id or "",
+            issue.message,
+        )
+    console.print(table)
+
+
+@app.command("query")
+@cli_error_handler
+def query_cmd(
+    graph_path: Path = typer.Argument(..., help="Path to a graph.json produced by `ingest`."),
+    query_name: str = typer.Argument(..., help="Name of the query in the catalog."),
+    fmt: str = typer.Option(
+        "table",
+        "--format",
+        "-f",
+        help="Output format: table, json, markdown, csv.",
+        case_sensitive=False,
+    ),
+    out: Path | None = typer.Option(
+        None,
+        "--out",
+        "-o",
+        help="Write the output to a file instead of stdout.",
+    ),
+) -> None:
+    """Run a pre-packaged query against a graph.json file."""
+    service = QueryService()
+    graph_service = GraphService()
+    try:
+        graph = graph_service.load(graph_path)
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="GRAPH_NOT_FOUND",
+            hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
+        ) from exc
+    result = service.run(graph, query_name)
+
+    fmt_norm = fmt.lower()
+    if fmt_norm == "table":
+        _render_table(result)
+        return
+
+    payload = _render_text(result, fmt_norm)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(payload, encoding="utf-8")
+        console.print(f"[green]wrote[/green] {out}")
+    else:
+        console.print(payload)
+
+
+@app.command("list-queries")
+def list_queries_cmd() -> None:
+    """Print the catalog of available queries."""
+    table = Table(title="Query catalog")
+    table.add_column("Name")
+    table.add_column("Severity")
+    table.add_column("Columns", overflow="fold")
+    table.add_column("Description", overflow="fold")
+    for definition in QueryService().list():
+        table.add_row(
+            definition.name,
+            definition.severity.value,
+            ", ".join(definition.columns),
+            definition.description,
+        )
+    console.print(table)
+
+
+def _render_table(result: QueryResult) -> None:
+    table = Table(
+        title=(
+            f"{result.definition.name} "
+            f"({len(result.rows)} rows, severity={result.definition.severity.value})"
+        )
+    )
+    for col in result.definition.columns:
+        table.add_column(col, overflow="fold")
+    for row in result.rows:
+        table.add_row(*[_format_table_cell(row.get(col)) for col in result.definition.columns])
+    console.print(table)
+    if not result.rows:
+        console.print("[dim]No rows matched.[/dim]")
+
+
+def _format_table_cell(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return str(value)
+
+
+def _render_text(result: QueryResult, fmt: str) -> str:
+    if fmt == "json":
+        return result.to_json()
+    if fmt == "markdown":
+        return result.to_markdown()
+    if fmt == "csv":
+        return result.to_csv()
+    raise typer.BadParameter(f"unsupported --format {fmt!r} (use table, json, markdown, csv)")
+
+
+@app.command("score")
+@cli_error_handler
+def score_cmd(
+    graph_path: Path = typer.Argument(..., help="Path to a graph.json produced by `ingest`."),
+    by: str = typer.Option(
+        "application",
+        "--by",
+        help="Scoring dimension. Currently supports 'application'.",
+    ),
+    fmt: str = typer.Option(
+        "table",
+        "--format",
+        "-f",
+        help="Output format: table, json, markdown.",
+        case_sensitive=False,
+    ),
+    out: Path | None = typer.Option(
+        None,
+        "--out",
+        "-o",
+        help="Write the output to a file instead of stdout.",
+    ),
+) -> None:
+    """Compute an explainable posture score per application."""
+    if by.lower() != "application":
+        raise typer.BadParameter("only --by application is supported in the MVP")
+    try:
+        graph = GraphService().load(graph_path)
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="GRAPH_NOT_FOUND",
+            hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
+        ) from exc
+    scores = ScoringService().score_applications(graph)
+
+    fmt_norm = fmt.lower()
+    if fmt_norm == "table":
+        _render_scores_table(scores)
+        return
+    if fmt_norm == "json":
+        payload = json.dumps(
+            {"scores": [s.to_dict() for s in scores]},
+            indent=2,
+            ensure_ascii=False,
+        )
+    elif fmt_norm == "markdown":
+        payload = _render_scores_markdown(scores)
+    else:
+        raise typer.BadParameter(
+            f"unsupported --format {fmt!r} for score (use table, json, markdown)"
+        )
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(payload, encoding="utf-8")
+        console.print(f"[green]wrote[/green] {out}")
+    else:
+        console.print(payload)
+
+
+def _render_scores_table(scores: list[ApplicationScore]) -> None:
+    table = Table(title="Posture scores (per application)")
+    table.add_column("Application")
+    table.add_column("Criticality")
+    table.add_column("Exposure")
+    table.add_column("Score", justify="right")
+    table.add_column("Grade")
+    table.add_column("Top factor", overflow="fold")
+    for score in scores:
+        top_factor = ""
+        if score.negative_factors:
+            f = min(score.negative_factors, key=lambda f: f.impact)
+            top_factor = f"{f.rule_id} {f.sign()}{f.impact}: {f.description}"
+        elif score.positive_factors:
+            f = max(score.positive_factors, key=lambda f: f.impact)
+            top_factor = f"{f.rule_id} {f.sign()}{f.impact}: {f.description}"
+        table.add_row(
+            score.application_name,
+            score.criticality,
+            score.exposure,
+            str(score.score()),
+            score.grade(),
+            top_factor,
+        )
+    console.print(table)
+
+
+def _render_scores_markdown(scores: list[ApplicationScore]) -> str:
+    lines = ["# Posture scores", "", "## Summary", ""]
+    lines.append("| Application | Criticality | Exposure | Score | Grade |")
+    lines.append("| --- | --- | --- | --- | --- |")
+    for s in scores:
+        lines.append(
+            f"| {s.application_name} | {s.criticality} | {s.exposure} | {s.score()} | {s.grade()} |"
+        )
+    lines.append("")
+    for score in scores:
+        lines.append(f"## {score.application_name} - score {score.score()} (grade {score.grade()})")
+        lines.append("")
+        lines.append(
+            f"Base **{score.base}** + bonuses **{score.applied_positive()}** "
+            f"(raw {score.raw_positive()}, cap {score.bonus_cap}) + penalties **{score.raw_negative()}** = **{score.score()}**."
+        )
+        lines.append("")
+        if score.positive_factors:
+            lines.append("### Positive factors")
+            lines.append("")
+            lines.append("| Rule | Impact | Entity | Description |")
+            lines.append("| --- | --- | --- | --- |")
+            for f in score.positive_factors:
+                lines.append(
+                    f"| {f.rule_id} | +{f.impact} | {f.related_entity_id or ''} | {f.description} |"
+                )
+            lines.append("")
+        if score.negative_factors:
+            lines.append("### Negative factors")
+            lines.append("")
+            lines.append("| Rule | Impact | Entity | Description |")
+            lines.append("| --- | --- | --- | --- |")
+            for f in score.negative_factors:
+                lines.append(
+                    f"| {f.rule_id} | {f.impact} | {f.related_entity_id or ''} | {f.description} |"
+                )
+            lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+@app.command("report")
+@cli_error_handler
+def report_cmd(
+    graph_path: Path = typer.Argument(..., help="Path to a graph.json produced by `ingest`."),
+    fmt: str = typer.Option(
+        "markdown",
+        "--format",
+        "-f",
+        help="Output format: markdown.",
+    ),
+    out: Path = typer.Option(
+        Path("reports/security-posture-report.md"),
+        "--out",
+        "-o",
+        help="Path for the rendered report.",
+    ),
+) -> None:
+    """Render the full Markdown posture report."""
+    if fmt.lower() != "markdown":
+        raise typer.BadParameter("only --format markdown is supported in the MVP")
+    try:
+        graph = GraphService().load(graph_path)
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="GRAPH_NOT_FOUND",
+            hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
+        ) from exc
+    body = ReportService().render_markdown(graph)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(body, encoding="utf-8")
+    console.print(f"[green]report written[/green] {out.resolve()}")
+
+
+@app.command("export")
+@cli_error_handler
+def export_cmd(
+    graph_path: Path = typer.Argument(..., help="Path to a graph.json produced by `ingest`."),
+    fmt: str = typer.Option(
+        "csv",
+        "--format",
+        "-f",
+        help="Output format: csv or json.",
+    ),
+    out: Path = typer.Option(
+        Path("reports/csv"),
+        "--out",
+        "-o",
+        help="Destination directory for CSVs, or file path for JSON.",
+    ),
+) -> None:
+    """Export CSVs (or a consolidated JSON) suitable for sharing with stakeholders."""
+    fmt_norm = fmt.lower()
+    try:
+        graph = GraphService().load(graph_path)
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="GRAPH_NOT_FOUND",
+            hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
+        ) from exc
+    if fmt_norm == "csv":
+        out_dir = out.resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        written = export_csv_bundle(graph, out_dir)
+        console.print(f"[green]wrote {len(written)} CSV files[/green] under {out_dir}")
+        for path in written:
+            console.print(f"  - {path.relative_to(out_dir).as_posix()}")
+    elif fmt_norm == "json":
+        # The graph.json itself is the canonical JSON export; copy it verbatim.
+        content = graph_path.read_text(encoding="utf-8")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(content, encoding="utf-8")
+        console.print(f"[green]wrote[/green] {out.resolve()}")
+    else:
+        raise typer.BadParameter(f"unsupported --format {fmt!r} (use csv or json)")
+
+
+@app.command("diff")
+@cli_error_handler
+def diff_cmd(
+    base: Path = typer.Argument(..., help="Path to the baseline graph.json."),
+    head: Path = typer.Argument(..., help="Path to the new graph.json."),
+    fmt: str = typer.Option(
+        "table",
+        "--format",
+        "-f",
+        help="Output format: table, json, markdown.",
+        case_sensitive=False,
+    ),
+    out: Path | None = typer.Option(
+        None, "--out", "-o", help="Write output to a file instead of stdout."
+    ),
+    fail_on: str = typer.Option(
+        "regressions",
+        "--fail-on",
+        help="Exit non-zero policy: never | regressions | any-change.",
+    ),
+) -> None:
+    """Compare two graph.json snapshots and report regressions and score deltas."""
+    try:
+        mode = parse_fail_on(fail_on)
+    except ValueError as exc:
+        raise DiffError(str(exc), code="DIFF_ERROR") from exc
+    try:
+        result = DiffService().diff(base, head)
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="GRAPH_NOT_FOUND",
+            hint="Run `appsec-kg ingest <workspace>` to produce both base and head graphs first.",
+        ) from exc
+
+    fmt_norm = fmt.lower()
+    if fmt_norm == "table":
+        payload = render_diff_table(result)
+    elif fmt_norm == "json":
+        payload = json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
+    elif fmt_norm == "markdown":
+        payload = result.to_markdown()
+    else:
+        raise typer.BadParameter(f"unsupported --format {fmt!r} (use table, json, markdown)")
+
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(payload, encoding="utf-8")
+        console.print(f"[green]wrote[/green] {out.resolve()}")
+    else:
+        console.print(payload)
+
+    code = diff_exit_code(result, mode)
+    if code != 0:
+        raise typer.Exit(code=code)
+
+
+@app.command("gate")
+@cli_error_handler
+def gate_cmd(
+    graph_path: Path = typer.Argument(..., help="Path to a graph.json produced by `ingest`."),
+    policy: Path = typer.Option(
+        Path("gate.yaml"),
+        "--policy",
+        "-p",
+        help="Path to the gate policy YAML.",
+    ),
+    fmt: str = typer.Option(
+        "table",
+        "--format",
+        "-f",
+        help="Output format: table, json, markdown.",
+        case_sensitive=False,
+    ),
+    out: Path | None = typer.Option(
+        None, "--out", "-o", help="Write output to a file instead of stdout."
+    ),
+    sarif_out: Path | None = typer.Option(
+        None,
+        "--sarif-out",
+        help="Optional path to also write a SARIF 2.1.0 file (one result per violation).",
+    ),
+) -> None:
+    """Apply a CI policy to a graph.json and exit non-zero on any violation."""
+    try:
+        graph = GraphService().load(graph_path)
+    except FileNotFoundError as exc:
+        raise WorkspaceError(
+            str(exc),
+            code="GRAPH_NOT_FOUND",
+            hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
+        ) from exc
+
+    gate_policy = load_policy(policy)
+    result = GateService().evaluate(graph, gate_policy)
+
+    fmt_norm = fmt.lower()
+    if fmt_norm == "table":
+        payload = render_gate_table(result)
+    elif fmt_norm == "json":
+        payload = json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
+    elif fmt_norm == "markdown":
+        payload = result.to_markdown()
+    else:
+        raise typer.BadParameter(f"unsupported --format {fmt!r} (use table, json, markdown)")
+
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(payload, encoding="utf-8")
+        console.print(f"[green]wrote[/green] {out.resolve()}")
+    else:
+        console.print(payload)
+
+    if sarif_out is not None:
+        sarif_out.parent.mkdir(parents=True, exist_ok=True)
+        sarif_out.write_text(
+            json.dumps(result.to_sarif(), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        console.print(f"[green]sarif written[/green] {sarif_out.resolve()}")
+
+    if not result.passed:
+        raise typer.Exit(code=1)
+
+
+if __name__ == "__main__":
+    app()
