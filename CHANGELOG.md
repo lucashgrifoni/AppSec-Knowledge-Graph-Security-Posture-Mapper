@@ -4,7 +4,8 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 
 ## [Unreleased]
 
-_Nothing yet._
+### Changed
+- **P0-09b** Completed the `IngestService` split started in 0.2.0. New `application/workspace_loader.py` (443 lines) owns every `_load_*` method; new `application/relationship_deriver.py` (331 lines) owns every `_derive_*`/`_link_*` method. `IngestService` is now a 197-line orchestrator that runs `load -> enrich (EPSS/KEV/OpenCRE) -> derive -> validate`. New `domain.relationships.make_edge` helper centralises edge construction. Zero behavior change: `graph.json` is byte-identical to the pre-split output when `now` is pinned (verified against `examples/demo-workspace`).
 
 ## [0.3.0] - 2026-05-19
 
