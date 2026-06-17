@@ -2,6 +2,8 @@
 
 Tracks delivered and planned milestones. Source of truth for in-flight decisions: [`melhorias/02_matriz_melhorias.md`](../melhorias/02_matriz_melhorias.md) and [`melhorias/STATUS.md`](../melhorias/STATUS.md).
 
+> **Status (2026-06-17): maintenance freeze.** `v0.4.0` is the final planned release for the foreseeable future. Everything up to and including `v0.4.0` is shipped; everything after it is a **frozen backlog** — recorded and prioritised, but **not under active development** and with no committed timelines.
+
 ## v0.1.0 - MVP (shipped 2026-04-24)
 
 - [x] Typer CLI: `version`, `init`, `validate`, `ingest`, `list-queries`, `query`, `score`, `report`, `export`.
@@ -51,20 +53,29 @@ Tracks delivered and planned milestones. Source of truth for in-flight decisions
 - [x] **P1-20** OpenCRE integration (`Control.cre_id`, `framework_mappings`, `--opencre-cache`).
 - [x] **P1-21** Expanded enums (`ReachabilityState`, `SsvcDecision`, `ComplianceFramework`, `Environment`, `ExposureType`).
 
-## v0.4.0 - Reachability + persistence (planned)
+## v0.4.0 - Stabilization / maintenance freeze (shipped 2026-06-17)
 
-- [ ] **P0-09b** Complete the `IngestService` split (`WorkspaceLoader`, `RelationshipDeriver`).
-- [ ] **P1-03** SSVC decision tree + `SCR-SSVC` (deferred).
-- [ ] **P1-06** Backend pluggable (`GraphBackend` + NetworkX + SQLite adapters; deferred, ties to P2-01).
-- [ ] **P1-17** Property-based tests with `hypothesis` (deferred).
+Close-out release: the architectural split (`P0-09b`) plus a quality and documentation pass. **No new user-facing features** — the CLI surface, graph contract and scoring behaviour are identical to 0.3.0. After this tag the project enters a deliberate maintenance freeze.
+
+- [x] **P0-09b** Completed the `IngestService` split (`WorkspaceLoader`, `RelationshipDeriver`, `make_edge` helper).
+- [x] Removed dead modules (`validation_service`, `markdown_exporter`, `json_exporter`); added `config.py` tests; corrected documentation counts (25 entities / 34 relationships / 18 `SCR-*` rules); cleared `ruff format` drift; documented that the `appsec-kg.config.yaml` override is not yet wired into the scorer.
+
+## Frozen backlog (recorded, not under active development)
+
+The items below were scoped and prioritised but are **intentionally not being built**. They are preserved here and in [`melhorias/`](../melhorias/) so a future maintainer can resume them. None are commitments and none have timelines.
+
+### Was planned for 0.4.0 ("equilibrado" scenario)
+
+- [ ] **P1-17** Property-based tests with `hypothesis`.
 - [ ] **P2-04** Reachability analysis via Semgrep Supply Chain.
 - [ ] **P2-05** Score `--by owner`, `--by release`, `--by environment`.
 - [ ] **P2-10** Runs history (SQLite-backed persistence between runs).
 - [ ] **P2-11** Baseline-aware gate (`appsec-kg baseline set` + `gate --against-baseline`).
-- [ ] **P2-13** OpenTelemetry tracing (optional).
-- [ ] **P2-14** Multi-tenant (`TenantContext`).
+- [ ] **P2-06** SLSA L2/L3 release flow with `slsa-framework/slsa-github-generator` + cosign + Rekor.
+- [ ] **P2-07** `appsec-kg verify` (schema + cosign signature check).
+- [ ] **P2-08** DefectDojo import (interop, fill-in).
 
-## v1.0.0-rc - Platform (planned)
+### Platform (was 1.0.0-rc)
 
 - [ ] **P2-01** FastAPI service exposing `graph.json` + queries + score + OpenAPI schema.
 - [ ] **P2-02** Neo4j adapter behind `GraphBackend`.
@@ -75,8 +86,8 @@ Tracks delivered and planned milestones. Source of truth for in-flight decisions
 - [ ] **P2-09** Cartography import (interop).
 - [ ] **P2-12** Mutation testing with `mutmut` for the scoring core.
 
-## v1.x - AI assist + integrations (backlog)
+### AI assist + integrations (was 1.x)
 
 - [ ] **P3-01..P3-08** GenAI explain mode, remediation agent, real-time GitHub connector, SAMM auto-assessment, 3D graph viz, Cursor plugin, advisor mode, i18n.
 
-See [`melhorias/02_matriz_melhorias.md`](../melhorias/02_matriz_melhorias.md) for full descriptions and `melhorias/STATUS.md` for the next decision points.
+See [`melhorias/02_matriz_melhorias.md`](../melhorias/02_matriz_melhorias.md) for full descriptions and `melhorias/STATUS.md` for the freeze status.

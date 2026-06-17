@@ -5,15 +5,17 @@ The codebase follows a **clean-architecture / ports-and-adapters** shape so the 
 ```text
 src/appsec_kg/
 ├── domain/                  # Pydantic entities, enums, scoring algebra, query catalog, gate policy, config
-│   ├── entities.py          # 24 entity kinds + Provenance + ENTITY_KIND_TO_CLASS
+│   ├── entities.py          # 25 entity kinds + Provenance + ENTITY_KIND_TO_CLASS
 │   ├── enums.py             # Severity, Criticality, RelationshipType, EntityKind, VexState, ...
 │   ├── relationships.py     # Relationship model + make_relationship_id helper
 │   ├── scoring.py           # ScoreFactor, ApplicationScore, PenaltyAccumulator, apply_capped_penalty
 │   ├── query_definitions.py # QUERY_CATALOG (22 queries), QueryDefinition, QueryRunner
 │   ├── gate_policy.py       # GatePolicy + GateRule (Pydantic, extra="forbid")
-│   └── config.py            # AppSecKgConfig (appsec-kg.config.yaml schema)
+│   └── config.py            # AppSecKgConfig schema + load_config (validated; runtime wiring is backlog)
 ├── application/             # Orchestrators (services). Pure Python, no IO except through ports.
-│   ├── ingest_service.py    # Pipeline: load -> enrich (EPSS/KEV/OpenCRE) -> derive -> validate
+│   ├── ingest_service.py    # Thin orchestrator: load -> enrich (EPSS/KEV/OpenCRE) -> derive -> validate
+│   ├── workspace_loader.py  # WorkspaceLoader: every _load_* method (P0-09b)
+│   ├── relationship_deriver.py # RelationshipDeriver: every _derive_*/_link_* method (P0-09b)
 │   ├── workspace.py         # WorkspaceLayout (filesystem topology)
 │   ├── parse_result.py      # ParsedBundle (intermediate container)
 │   ├── graph_service.py     # build/load/export SecurityGraph (JSON)
@@ -28,7 +30,7 @@ src/appsec_kg/
 │   ├── parsers/             # catalog, cyclonedx, sarif, pipeline, controls, releases,
 │   │                        # osv, vex, kev, epss, spdx, opencre, scanner_parsers (trivy/grype/gitleaks/dependabot)
 │   ├── graph/               # networkx_graph.py - SecurityGraph (in-memory KG)
-│   └── exporters/           # csv_exporter, html_exporter, badge_exporter, json_exporter, markdown_exporter
+│   └── exporters/           # csv_exporter, html_exporter, badge_exporter
 ├── presentation/
 │   └── cli.py               # Typer entrypoint, single error handler, log config
 ├── errors.py                # AppSecKgError hierarchy with stable codes (WORKSPACE_NOT_FOUND, ...)
@@ -53,12 +55,12 @@ IngestService.ingest(workspace)
   -> [load catalog, pipelines, sarif, sboms (CycloneDX), spdx,
        osv, vex, controls, releases, scanner outputs]               # parsers under infrastructure/parsers
   -> [enrich_epss?, enrich_kev?, enrich_opencre?]                   # optional enrichments
-  -> derive relationships                                           # 29 RelationshipType edges
+  -> derive relationships                                           # 34 RelationshipType edges
   -> IntegrityValidator.validate                                    # non-fatal cross-reference checks
   -> bundle.relationships.sort(by id)                               # deterministic ordering
 ```
 
-`P0-09b` (planned for 0.4.0) finishes the SRP split by moving every `_load_*` method into a `WorkspaceLoader` and every `_link_*`/`_derive_*` method into a `RelationshipDeriver`. `IntegrityValidator` was already extracted in 0.2.0.
+`P0-09b` (0.4.0) finished the SRP split: every `_load_*` method now lives in `WorkspaceLoader` and every `_derive_*`/`_link_*` method in `RelationshipDeriver`, leaving `IngestService` a thin orchestrator. `IntegrityValidator` was already extracted in 0.2.0.
 
 ## Enrichment overlay
 
@@ -86,11 +88,11 @@ Each output format is a pure function over `SecurityGraph`:
 
 | Adapter | Format | Notes |
 | --- | --- | --- |
-| `markdown_exporter` | Markdown | Posture report + tables. |
 | `html_exporter` | HTML | Self-contained file (inline CSS+JS). |
 | `csv_exporter` | CSV bundle | One file per query plus entity tables. |
-| `json_exporter` | JSON | Verbatim graph.json copy. |
 | `badge_exporter` | SVG | Shields-style flat badge derived from worst grade. |
+
+Markdown (posture report and score tables) is rendered by `report_service` and the CLI; JSON output is the verbatim `graph.json` written by `graph_service`.
 
 ## Schemas as a contract
 

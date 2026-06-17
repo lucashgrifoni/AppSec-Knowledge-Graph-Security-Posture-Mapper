@@ -4,8 +4,25 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 
 ## [Unreleased]
 
+_Active feature development is paused after 0.4.0 (maintenance freeze). The frozen backlog lives in [`docs/ROADMAP.md`](docs/ROADMAP.md) and `melhorias/`._
+
+## [0.4.0] - 2026-06-17
+
+**Stabilization / maintenance-freeze release.** Closes the 0.3.0 cycle with the `IngestService` split (`P0-09b`) plus a quality and documentation pass. No new user-facing features; the CLI surface, graph contract and scoring behaviour are unchanged from 0.3.0.
+
 ### Changed
-- **P0-09b** Completed the `IngestService` split started in 0.2.0. New `application/workspace_loader.py` (443 lines) owns every `_load_*` method; new `application/relationship_deriver.py` (331 lines) owns every `_derive_*`/`_link_*` method. `IngestService` is now a 197-line orchestrator that runs `load -> enrich (EPSS/KEV/OpenCRE) -> derive -> validate`. New `domain.relationships.make_edge` helper centralises edge construction. Zero behavior change: `graph.json` is byte-identical to the pre-split output when `now` is pinned (verified against `examples/demo-workspace`).
+- **P0-09b** Completed the `IngestService` split started in 0.2.0. New `application/workspace_loader.py` owns every `_load_*` method; new `application/relationship_deriver.py` owns every `_derive_*`/`_link_*` method. `IngestService` is now a thin orchestrator that runs `load -> enrich (EPSS/KEV/OpenCRE) -> derive -> validate`. New `domain.relationships.make_edge` helper centralises edge construction. Zero behavior change: `graph.json` is byte-identical to the pre-split output when `now` is pinned (verified against `examples/demo-workspace`).
+- Bumped the Trove `Development Status` classifier from `3 - Alpha` to `4 - Beta` to reflect the maturity of the frozen release.
+
+### Removed
+- Dead modules with no importers and 0% coverage: `application/validation_service.py`, `infrastructure/exporters/markdown_exporter.py`, `infrastructure/exporters/json_exporter.py`. Markdown rendering lives in `report_service`/the CLI and JSON output is the verbatim `graph.json` written by `graph_service`; behaviour is unchanged (full suite green after removal).
+
+### Added
+- Unit tests for `domain/config.py` (`tests/unit/test_config.py`): the `AppSecKgConfig` schema and `load_config` loader are now covered (previously 0%).
+
+### Fixed
+- Documentation accuracy: corrected stale counts to match the code — 25 entity kinds, 34 relationship types, 18 `SCR-*` scoring rules, and the real test total — across `README.md`, `docs/DATA_MODEL.md` and `docs/ARCHITECTURE.md`. Reformatted three files that had drifted from `ruff format` (`ingest_service.py`, `domain/relationships.py`, `tests/integration/test_workspace_loader.py`) so the CI `ruff format --check` gate is clean.
+- Honesty fix: `docs/SCORING_MODEL.md` and the `config.py` docstring previously implied scoring weights could be overridden via `appsec-kg.config.yaml`. The schema and loader (`AppSecKgConfig`, `load_config`) are implemented and validated, but applying them to the scorer at runtime is **not yet wired in** — this is now documented as backlog instead of implied as working.
 
 ## [0.3.0] - 2026-05-19
 

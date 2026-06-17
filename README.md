@@ -4,7 +4,7 @@
 
 > CLI-first **ASPM** (Application Security Posture Management) that ingests catalog, SBOM, SARIF, native scanner output and VEX into a deterministic knowledge graph with provenance on every node and edge; calculates an explainable posture score per application using CVSS, EPSS, KEV and VEX; and ships gates, diffs and badges so CI pipelines can act on the result.
 
-> **Version 0.3.0** (May 2026). See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md). 187 tests green; coverage gate 80%.
+> **Version 0.4.0** (June 2026 — stabilization / maintenance freeze). See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md). 203 tests green; coverage gate 80% (currently 86%).
 
 ## What `appsec-kg` does
 
@@ -22,11 +22,11 @@
 - CISA KEV catalog.
 - OpenCRE crosswalk (ASVS / NIST 800-53 / ISO 27001 / OWASP frameworks).
 
-**Domain model**: 24 entity kinds including supply-chain primitives (`Sbom`, `Image`, `Layer`, `Registry`, `Attestation`, `Advisory`, `Exploit`) and VEX statements. Every entity carries Pydantic `extra="forbid"` plus required provenance.
+**Domain model**: 25 entity kinds including supply-chain primitives (`Sbom`, `Image`, `Layer`, `Registry`, `Attestation`, `Advisory`, `Exploit`) and VEX statements. Every entity carries Pydantic `extra="forbid"` plus required provenance.
 
 **Queries**: 22 pre-packaged queries (10 from 0.1.0, 3 from 0.2.0, 9 new in 0.3.0) over the graph with 4 output formats (`table`, `json`, `markdown`, `csv`). Third-party queries can register via Python `entry_points`.
 
-**Scoring**: 0-100 explainable score per application; 12 `SCR-*` penalty/bonus rules including `SCR-EPSS`, `SCR-KEV`, `SCR-BONUS-VEX`. Every factor has a `rule_id` and evidence so the result is defensible in a review.
+**Scoring**: 0-100 explainable score per application; 18 `SCR-*` penalty/bonus rules including `SCR-EPSS`, `SCR-KEV`, `SCR-BONUS-VEX`. Every factor has a `rule_id` and evidence so the result is defensible in a review.
 
 **Outputs**: Markdown posture report, self-contained HTML report (sortable tables, no external assets), CSV bundle, JSON, SVG posture badge.
 
@@ -54,7 +54,7 @@ python -m pip install -e ".[dev]"
 ```bash
 appsec-kg --help
 appsec-kg version
-# appsec-kg 0.3.0
+# appsec-kg 0.4.0
 
 # Validate the shipped example workspace
 appsec-kg validate ./examples/demo-workspace
@@ -129,11 +129,11 @@ The badge reports the **worst** grade across all applications - the conservative
 ## Documentation
 
 - [`docs/CLI_USAGE.md`](docs/CLI_USAGE.md) - every command, every flag, every exit code.
-- [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) - 24 entities, 29 relationship types, enums, provenance, Mermaid diagram.
+- [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) - 25 entities, 34 relationship types, enums, provenance, Mermaid diagram.
 - [`docs/SCORING_MODEL.md`](docs/SCORING_MODEL.md) - rule table (`SCR-001` ... `SCR-BONUS-VEX`), VEX suppression, capped penalties.
 - [`docs/QUERY_CATALOG.md`](docs/QUERY_CATALOG.md) - 22 queries grouped by release.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - layering, ingest pipeline, enrichment overlay, plugin discovery, observability.
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) - shipped releases (0.1.0 / 0.2.0 / 0.3.0) and planned (0.4.0, 1.0.0-rc, 1.x).
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) - shipped releases (0.1.0 / 0.2.0 / 0.3.0 / 0.4.0) and frozen backlog (1.0.0-rc, 1.x).
 - [`docs/UI_REQUIREMENTS.md`](docs/UI_REQUIREMENTS.md) - shape a future UI needs from `graph.json`.
 
 Published JSON Schemas (Draft 2020-12) live under [`schemas/`](schemas/) and are regenerated from the Pydantic models via `python scripts/generate_schemas.py`.

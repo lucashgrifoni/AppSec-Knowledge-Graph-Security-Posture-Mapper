@@ -26,7 +26,7 @@ Print the installed version.
 
 ```bash
 appsec-kg version
-# appsec-kg 0.3.0
+# appsec-kg 0.4.0
 ```
 
 ### `init <workspace>`

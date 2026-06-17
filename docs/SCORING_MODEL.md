@@ -77,7 +77,7 @@ Grade mapping:
 
 ## Tuning the weights
 
-The defaults are hardcoded in `src/appsec_kg/application/scoring_service.py` (`_PENALTY_*`, `_CAP_*`, `_BONUS_*`, `_EPSS_*`, `_PENALTY_KEV_*`). Override them by dropping an `appsec-kg.config.yaml` in the workspace root - the schema is `domain/config.py::AppSecKgConfig`. Loading is opt-in; absent file means defaults apply.
+The defaults are hardcoded in `src/appsec_kg/application/scoring_service.py` (`_PENALTY_*`, `_CAP_*`, `_BONUS_*`, `_EPSS_*`, `_PENALTY_KEV_*`). A configuration schema and loader (`domain/config.py::AppSecKgConfig`, `load_config`) are defined and validated, but **applying them to override these weights at runtime is not yet wired into the scorer** - it is tracked as backlog (see [`docs/ROADMAP.md`](ROADMAP.md)). Today the hardcoded defaults always apply.
 
 ## Demo workspace scores
 

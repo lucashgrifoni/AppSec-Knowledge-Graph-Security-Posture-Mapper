@@ -19,7 +19,7 @@ Every `Entity` carries:
 
 `extra="forbid"` is enforced on every Pydantic model - schema drift breaks at parse time.
 
-## Entities (24 kinds)
+## Entities (25 kinds)
 
 Grouped by subgraph:
 
@@ -70,7 +70,7 @@ Grouped by subgraph:
 | `Finding` | `fingerprint`, `first_seen_at`, `last_seen_at`, `cvss_base`, `cvss_vector`, `cvss_version` | P0-05, P1-04 |
 | `Control` | `cre_id`, `framework_mappings` | P1-20 |
 
-## Relationships (29 types)
+## Relationships (34 types)
 
 Defined in `domain/enums.py::RelationshipType`. Every edge has an id of the form `{type}:{source}->{target}` and the same provenance shape as entities.
 
