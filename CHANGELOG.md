@@ -4,7 +4,7 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 
 ## [Unreleased]
 
-_Active feature development is paused after 0.4.0 (maintenance freeze). The frozen backlog lives in [`docs/ROADMAP.md`](docs/ROADMAP.md) and `melhorias/`._
+_Active feature development is paused after 0.4.0 (maintenance freeze). The frozen backlog lives in [`docs/ROADMAP.md`](docs/ROADMAP.md)._
 
 ## [0.4.0] - 2026-06-17
 

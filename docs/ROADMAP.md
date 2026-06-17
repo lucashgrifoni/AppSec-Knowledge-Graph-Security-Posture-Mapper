@@ -1,6 +1,6 @@
 # Roadmap
 
-Tracks delivered and planned milestones. Source of truth for in-flight decisions: [`melhorias/02_matriz_melhorias.md`](../melhorias/02_matriz_melhorias.md) and [`melhorias/STATUS.md`](../melhorias/STATUS.md).
+Tracks delivered and planned milestones. This file is the source of truth for the backlog.
 
 > **Status (2026-06-17): maintenance freeze.** `v0.4.0` is the final planned release for the foreseeable future. Everything up to and including `v0.4.0` is shipped; everything after it is a **frozen backlog** — recorded and prioritised, but **not under active development** and with no committed timelines.
 
@@ -62,7 +62,7 @@ Close-out release: the architectural split (`P0-09b`) plus a quality and documen
 
 ## Frozen backlog (recorded, not under active development)
 
-The items below were scoped and prioritised but are **intentionally not being built**. They are preserved here and in [`melhorias/`](../melhorias/) so a future maintainer can resume them. None are commitments and none have timelines.
+The items below were scoped and prioritised but are **intentionally not being built**. They are preserved here so a future maintainer can resume them. None are commitments and none have timelines.
 
 ### Was planned for 0.4.0 ("equilibrado" scenario)
 
@@ -90,4 +90,4 @@ The items below were scoped and prioritised but are **intentionally not being bu
 
 - [ ] **P3-01..P3-08** GenAI explain mode, remediation agent, real-time GitHub connector, SAMM auto-assessment, 3D graph viz, Cursor plugin, advisor mode, i18n.
 
-See [`melhorias/02_matriz_melhorias.md`](../melhorias/02_matriz_melhorias.md) for full descriptions and `melhorias/STATUS.md` for the freeze status.
+See [`CHANGELOG.md`](../CHANGELOG.md) for delivered detail.

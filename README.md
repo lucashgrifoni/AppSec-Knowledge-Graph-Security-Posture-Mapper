@@ -160,7 +160,6 @@ schemas/            # auto-generated JSON Schemas (Draft 2020-12)
 scripts/
   generate_schemas.py
 docs/               # see above
-melhorias/          # planning artefacts (war room before each release)
 ```
 
 ## Development
