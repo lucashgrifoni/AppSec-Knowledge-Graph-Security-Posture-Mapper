@@ -1,9 +1,14 @@
 """External configuration schema for appsec-kg.
 
-The CLI loads ``appsec-kg.config.yaml`` when present in the workspace root
-(or via ``--config <path>``). Anything not set in the file falls back to the
-hardcoded defaults baked into the scoring constants. Authoring the file is
-optional - the demo workspace ships without one.
+Defines and validates the ``appsec-kg.config.yaml`` contract: scoring weights,
+caps, bonuses, EPSS thresholds and required control families. ``load_config``
+parses and validates such a file, returning defaults when it is absent.
+
+NOTE: this schema and loader are implemented and validated, but they are **not
+yet wired into the scorer** - the hardcoded defaults in ``scoring_service.py``
+always apply at runtime. Applying the loaded config to override those defaults
+is tracked as backlog (see ``docs/ROADMAP.md``). Authoring the file is optional;
+the demo workspace ships without one.
 """
 
 from __future__ import annotations

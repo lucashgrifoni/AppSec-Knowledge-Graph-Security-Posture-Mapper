@@ -61,7 +61,5 @@ def test_loader_runs_are_deterministic() -> None:
     bundle1 = loader1.load(_layout())
     loader2 = WorkspaceLoader()
     bundle2 = loader2.load(_layout())
-    assert sorted(a.id for a in bundle1.applications) == sorted(
-        a.id for a in bundle2.applications
-    )
+    assert sorted(a.id for a in bundle1.applications) == sorted(a.id for a in bundle2.applications)
     assert sorted(f.id for f in bundle1.findings) == sorted(f.id for f in bundle2.findings)
