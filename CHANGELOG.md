@@ -4,7 +4,8 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 
 ## [Unreleased]
 
-_Active feature development is paused after 0.4.0 (maintenance freeze). The frozen backlog lives in [`docs/ROADMAP.md`](docs/ROADMAP.md)._
+### Added
+- Property-based tests (`hypothesis`) for the scoring algebra (`tests/unit/test_scoring_properties.py`): pin invariants for score clamping to `[0, 100]`, the bonus cap, `apply_capped_penalty` never crossing its cap, and grade monotonicity. New dev dependency `hypothesis`. This is the regression net before any change to the scoring core.
 
 ## [0.4.0] - 2026-06-17
 
