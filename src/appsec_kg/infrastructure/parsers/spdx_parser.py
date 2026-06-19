@@ -8,13 +8,14 @@ not part of the SPDX core spec; they come from OSV/CycloneDX VEX/etc.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from appsec_kg.domain.entities import Artifact, Dependency
+from appsec_kg.domain.entities import Artifact, Dependency, Sbom
 from appsec_kg.infrastructure.parsers._common import ParseError, make_provenance
 
 
@@ -22,6 +23,7 @@ from appsec_kg.infrastructure.parsers._common import ParseError, make_provenance
 class SpdxResult:
     artifact: Artifact | None = None
     dependencies: list[Dependency] = field(default_factory=list)
+    sbom: Sbom | None = None
 
 
 def _ecosystem_from_purl(purl: str | None) -> str:
@@ -132,7 +134,18 @@ def parse_spdx(
             )
         )
 
-    return SpdxResult(artifact=artifact, dependencies=dependencies)
+    sbom = Sbom(
+        id=f"sbom:spdx:{doc_id}",
+        name=f"SBOM {name} (SPDX)",
+        observed_at=ingested_at,
+        sbom_format="spdx",
+        spec_version=str(version),
+        document_digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+        component_count=len(dependencies),
+        provenance=provenance,
+    )
+
+    return SpdxResult(artifact=artifact, dependencies=dependencies, sbom=sbom)
 
 
 __all__ = ["SpdxResult", "parse_spdx"]

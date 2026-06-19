@@ -176,6 +176,7 @@ def _entity_lists(bundle: ParsedBundle) -> Iterable[list[Entity]]:
         bundle.environments,
         bundle.exposures,
         bundle.vex_statements,
+        bundle.sbom_documents,
     ]
 
 

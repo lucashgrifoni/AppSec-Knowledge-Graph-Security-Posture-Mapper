@@ -44,6 +44,8 @@ Grouped by subgraph:
 - `Advisory` - security advisory (GHSA/RHSA/JVN); aggregator pointing at vulnerabilities.
 - `Exploit` - public proof-of-exploit (Exploit-DB/Metasploit); `weaponized?`.
 
+> **Emission status.** `Sbom` is emitted during ingest from every CycloneDX/SPDX document (one `Sbom` per file, linked to its `Artifact` via `SBOM_DESCRIBES_ARTIFACT`). `Image`, `Layer`, `Registry`, `Attestation`, `Advisory` and `Exploit` are modeled and schema-published but **not yet emitted by any built-in parser** - they are reserved for plugins and future ingestion paths.
+
 ### Risk
 - `Dependency` - third-party package; `package_name`, `version`, `ecosystem`, `purl?`, `direct`.
 - `Vulnerability` - CVE/GHSA; `severity`, `cwe_ids`, `published_at`, plus enrichment fields (see below).

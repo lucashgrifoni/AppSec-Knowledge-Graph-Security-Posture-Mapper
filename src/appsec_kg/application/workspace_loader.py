@@ -164,6 +164,17 @@ class WorkspaceLoader:
             if result.artifact is None:
                 continue
             bundle.artifacts.append(result.artifact)
+            if result.sbom is not None:
+                bundle.sbom_documents.append(result.sbom)
+                bundle.relationships.append(
+                    make_edge(
+                        RelationshipType.SBOM_DESCRIBES_ARTIFACT,
+                        result.sbom.id,
+                        result.artifact.id,
+                        observed_at=self._now,
+                        provenance=result.sbom.provenance,
+                    )
+                )
             for dep in result.dependencies:
                 if dep.id not in seen_dep_ids:
                     bundle.dependencies.append(dep)
@@ -223,6 +234,17 @@ class WorkspaceLoader:
             if result.artifact is None:
                 continue
             bundle.artifacts.append(result.artifact)
+            if result.sbom is not None:
+                bundle.sbom_documents.append(result.sbom)
+                bundle.relationships.append(
+                    make_edge(
+                        RelationshipType.SBOM_DESCRIBES_ARTIFACT,
+                        result.sbom.id,
+                        result.artifact.id,
+                        observed_at=self._now,
+                        provenance=result.sbom.provenance,
+                    )
+                )
             for dep in result.dependencies:
                 if dep.id not in seen_dep_ids:
                     bundle.dependencies.append(dep)

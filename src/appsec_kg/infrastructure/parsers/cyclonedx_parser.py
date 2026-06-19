@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from appsec_kg.domain.entities import Artifact, Dependency, Vulnerability
+from appsec_kg.domain.entities import Artifact, Dependency, Sbom, Vulnerability
 from appsec_kg.domain.enums import Severity
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
@@ -23,6 +24,7 @@ class CycloneDXResult:
     dependencies: list[Dependency]
     vulnerabilities: list[Vulnerability]
     dependency_to_vulnerabilities: dict[str, list[str]]
+    sbom: Sbom | None = None
 
 
 def _severity_from_string(value: str | None) -> Severity:
@@ -176,9 +178,24 @@ def parse_cyclonedx(
             if dep_id:
                 dep_to_vulns.setdefault(dep_id, []).append(vulnerability.id)
 
+    sbom: Sbom | None = None
+    if artifact is not None:
+        spec_version = document.get("specVersion")
+        sbom = Sbom(
+            id=f"sbom:cyclonedx:{component.get('bom-ref') or component.get('name') or path.stem}",
+            name=f"SBOM {component.get('name') or path.stem} (CycloneDX)",
+            observed_at=ingested_at,
+            sbom_format="cyclonedx",
+            spec_version=str(spec_version) if spec_version is not None else None,
+            document_digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+            component_count=len(dependencies),
+            provenance=provenance,
+        )
+
     return CycloneDXResult(
         artifact=artifact,
         dependencies=dependencies,
         vulnerabilities=vulnerabilities,
         dependency_to_vulnerabilities=dep_to_vulns,
+        sbom=sbom,
     )

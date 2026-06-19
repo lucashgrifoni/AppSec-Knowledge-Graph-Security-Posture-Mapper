@@ -22,7 +22,7 @@
 - CISA KEV catalog.
 - OpenCRE crosswalk (ASVS / NIST 800-53 / ISO 27001 / OWASP frameworks).
 
-**Domain model**: 25 entity kinds including supply-chain primitives (`Sbom`, `Image`, `Layer`, `Registry`, `Attestation`, `Advisory`, `Exploit`) and VEX statements. Every entity carries Pydantic `extra="forbid"` plus required provenance.
+**Domain model**: 25 entity kinds. `Sbom` is emitted from CycloneDX/SPDX during ingest; the other supply-chain primitives (`Image`, `Layer`, `Registry`, `Attestation`, `Advisory`, `Exploit`) and VEX statements round out the model (the former are reserved for plugins/future ingestion). Every entity carries Pydantic `extra="forbid"` plus required provenance.
 
 **Queries**: 22 pre-packaged queries (10 from 0.1.0, 3 from 0.2.0, 9 new in 0.3.0) over the graph with 4 output formats (`table`, `json`, `markdown`, `csv`). Third-party queries can register via Python `entry_points`.
 

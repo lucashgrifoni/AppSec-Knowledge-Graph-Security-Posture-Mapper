@@ -20,6 +20,7 @@ from appsec_kg.domain.entities import (
     Policy,
     Release,
     Repository,
+    Sbom,
     Service,
     ThreatModel,
     VexStatement,
@@ -66,6 +67,7 @@ class ParsedBundle:
     environments: list[EnvironmentEntity] = field(default_factory=list)
     exposures: list[Exposure] = field(default_factory=list)
     vex_statements: list[VexStatement] = field(default_factory=list)
+    sbom_documents: list[Sbom] = field(default_factory=list)
     relationships: list[Relationship] = field(default_factory=list)
     issues: list[ValidationIssue] = field(default_factory=list)
 
@@ -89,6 +91,7 @@ class ParsedBundle:
             "environments": len(self.environments),
             "exposures": len(self.exposures),
             "vex_statements": len(self.vex_statements),
+            "sbom_documents": len(self.sbom_documents),
             "relationships": len(self.relationships),
         }
 
