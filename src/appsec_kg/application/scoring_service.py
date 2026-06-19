@@ -29,6 +29,7 @@ from appsec_kg.domain.scoring import (
     BONUS_CAP,
     SCORING_BASE,
     ApplicationScore,
+    GroupedScore,
     PenaltyAccumulator,
     ScoreFactor,
     apply_capped_penalty,
@@ -79,6 +80,74 @@ def _required_control_families(criticality: Criticality) -> list[str]:
     if criticality is Criticality.MEDIUM:
         return ["SAST", "SCA"]
     return ["SAST"]
+
+
+GROUP_DIMENSIONS = ("owner", "environment", "exposure", "criticality")
+_UNASSIGNED = "(unassigned)"
+
+
+def _group_keys(app, dimension, owners):  # noqa: ANN001
+    """Return the (key, label) pairs an application belongs to for ``dimension``."""
+    if app is None:
+        return [(_UNASSIGNED, _UNASSIGNED)]
+    if dimension == "exposure":
+        return [(app.exposure.value, app.exposure.value)]
+    if dimension == "criticality":
+        return [(app.criticality.value, app.criticality.value)]
+    if dimension == "owner":
+        if app.owner_id is None:
+            return [(_UNASSIGNED, _UNASSIGNED)]
+        owner = owners.get(app.owner_id)
+        return [(app.owner_id, owner.name if owner is not None else app.owner_id)]
+    # environment: an app may run in several, contributing to each
+    if not app.environments:
+        return [(_UNASSIGNED, _UNASSIGNED)]
+    return [(env.value, env.value) for env in app.environments]
+
+
+def group_scores(
+    graph: SecurityGraph,
+    scores: list[ApplicationScore],
+    dimension: str,
+) -> list[GroupedScore]:
+    """Aggregate per-application scores into groups by ``dimension``.
+
+    Supported dimensions: ``owner``, ``environment``, ``exposure``, ``criticality``.
+    An application with several environments contributes to each; one with no owner
+    or environment falls into an explicit ``(unassigned)`` bucket. Groups are sorted
+    worst-first (lowest min score).
+    """
+    if dimension not in GROUP_DIMENSIONS:
+        raise ValueError(
+            f"unsupported group dimension {dimension!r} (use {', '.join(GROUP_DIMENSIONS)})"
+        )
+    apps = {a.id: a for a in graph.nodes_by_kind(EntityKind.APPLICATION)}
+    owners = {o.id: o for o in graph.nodes_by_kind(EntityKind.OWNER)}
+    buckets: dict[str, list[ApplicationScore]] = {}
+    labels: dict[str, str] = {}
+    for s in scores:
+        for key, label in _group_keys(apps.get(s.application_id), dimension, owners):
+            buckets.setdefault(key, []).append(s)
+            labels.setdefault(key, label)
+    grouped: list[GroupedScore] = []
+    for key, members in buckets.items():
+        values = [m.score() for m in members]
+        worst = min(members, key=lambda m: m.score())
+        grouped.append(
+            GroupedScore(
+                dimension=dimension,
+                group_key=key,
+                group_label=labels[key],
+                app_count=len(members),
+                worst_grade=worst.grade(),
+                average_score=round(sum(values) / len(values)),
+                min_score=min(values),
+                max_score=max(values),
+                application_ids=sorted(m.application_id for m in members),
+            )
+        )
+    grouped.sort(key=lambda g: (g.min_score, g.group_label))
+    return grouped
 
 
 class ScoringService:

@@ -102,7 +102,12 @@ appsec-kg score ./build/graph.json --format markdown --out ./build/scores.md
 appsec-kg score ./build/graph.json --format json
 ```
 
-`--by` currently only supports `application` (P2-05 will add `owner`, `release`, `environment`).
+`--by` accepts `application` (default), `owner`, `environment`, `exposure` or `criticality`. The grouped views aggregate per-application scores into one row per group, showing app count, the **worst grade**, and the average / min / max score (sorted worst-first). An app with several environments contributes to each; apps with no owner/environment fall into an explicit `(unassigned)` bucket.
+
+```bash
+appsec-kg score ./build/graph.json --by exposure --format markdown
+appsec-kg score ./build/graph.json --by owner --format json
+```
 
 ### `report <graph>`
 

@@ -29,9 +29,13 @@ from appsec_kg.application.graph_service import GraphService
 from appsec_kg.application.ingest_service import IngestService
 from appsec_kg.application.query_service import QueryResult, QueryService
 from appsec_kg.application.report_service import ReportService
-from appsec_kg.application.scoring_service import ScoringService
+from appsec_kg.application.scoring_service import (
+    GROUP_DIMENSIONS,
+    ScoringService,
+    group_scores,
+)
 from appsec_kg.application.workspace import WorkspaceLayout
-from appsec_kg.domain.scoring import ApplicationScore
+from appsec_kg.domain.scoring import ApplicationScore, GroupedScore
 from appsec_kg.errors import AppSecKgError, DiffError, WorkspaceError
 from appsec_kg.infrastructure.exporters.badge_exporter import render_posture_badge
 from appsec_kg.infrastructure.exporters.csv_exporter import export_csv_bundle
@@ -417,7 +421,7 @@ def score_cmd(
     by: str = typer.Option(
         "application",
         "--by",
-        help="Scoring dimension. Currently supports 'application'.",
+        help="Dimension: application (default), owner, environment, exposure, criticality.",
     ),
     fmt: str = typer.Option(
         "table",
@@ -433,9 +437,11 @@ def score_cmd(
         help="Write the output to a file instead of stdout.",
     ),
 ) -> None:
-    """Compute an explainable posture score per application."""
-    if by.lower() != "application":
-        raise typer.BadParameter("only --by application is supported in the MVP")
+    """Compute an explainable posture score, per application or grouped by a dimension."""
+    by_norm = by.lower()
+    valid_dims = ("application", *GROUP_DIMENSIONS)
+    if by_norm not in valid_dims:
+        raise typer.BadParameter(f"--by must be one of: {', '.join(valid_dims)}")
     try:
         graph = GraphService().load(graph_path)
     except FileNotFoundError as exc:
@@ -445,23 +451,40 @@ def score_cmd(
             hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
         ) from exc
     scores = ScoringService().score_applications(graph)
-
     fmt_norm = fmt.lower()
-    if fmt_norm == "table":
-        _render_scores_table(scores)
-        return
-    if fmt_norm == "json":
-        payload = json.dumps(
-            {"scores": [s.to_dict() for s in scores]},
-            indent=2,
-            ensure_ascii=False,
-        )
-    elif fmt_norm == "markdown":
-        payload = _render_scores_markdown(scores)
+
+    if by_norm == "application":
+        if fmt_norm == "table":
+            _render_scores_table(scores)
+            return
+        if fmt_norm == "json":
+            payload = json.dumps(
+                {"scores": [s.to_dict() for s in scores]}, indent=2, ensure_ascii=False
+            )
+        elif fmt_norm == "markdown":
+            payload = _render_scores_markdown(scores)
+        else:
+            raise typer.BadParameter(
+                f"unsupported --format {fmt!r} for score (use table, json, markdown)"
+            )
     else:
-        raise typer.BadParameter(
-            f"unsupported --format {fmt!r} for score (use table, json, markdown)"
-        )
+        groups = group_scores(graph, scores, by_norm)
+        if fmt_norm == "table":
+            _render_grouped_table(groups, by_norm)
+            return
+        if fmt_norm == "json":
+            payload = json.dumps(
+                {"by": by_norm, "groups": [g.to_dict() for g in groups]},
+                indent=2,
+                ensure_ascii=False,
+            )
+        elif fmt_norm == "markdown":
+            payload = _render_grouped_markdown(groups, by_norm)
+        else:
+            raise typer.BadParameter(
+                f"unsupported --format {fmt!r} for score (use table, json, markdown)"
+            )
+
     if out is not None:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(payload, encoding="utf-8")
@@ -534,6 +557,42 @@ def _render_scores_markdown(scores: list[ApplicationScore]) -> str:
                     f"| {f.rule_id} | {f.impact} | {f.related_entity_id or ''} | {f.description} |"
                 )
             lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+def _render_grouped_table(groups: list[GroupedScore], dimension: str) -> None:
+    table = Table(title=f"Posture by {dimension}")
+    table.add_column(dimension.capitalize())
+    table.add_column("Apps", justify="right")
+    table.add_column("Worst grade")
+    table.add_column("Avg", justify="right")
+    table.add_column("Min", justify="right")
+    table.add_column("Max", justify="right")
+    for g in groups:
+        table.add_row(
+            g.group_label,
+            str(g.app_count),
+            g.worst_grade,
+            str(g.average_score),
+            str(g.min_score),
+            str(g.max_score),
+        )
+    console.print(table)
+
+
+def _render_grouped_markdown(groups: list[GroupedScore], dimension: str) -> str:
+    title = dimension.capitalize()
+    lines = [
+        f"# Posture by {dimension}",
+        "",
+        f"| {title} | Apps | Worst grade | Avg | Min | Max |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for g in groups:
+        lines.append(
+            f"| {g.group_label} | {g.app_count} | {g.worst_grade} | "
+            f"{g.average_score} | {g.min_score} | {g.max_score} |"
+        )
     return "\n".join(lines) + "\n"
 
 

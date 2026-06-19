@@ -98,6 +98,37 @@ class ApplicationScore:
         }
 
 
+@dataclass
+class GroupedScore:
+    """Posture aggregated across the applications that share a dimension value.
+
+    Conservative on purpose: ``worst_grade`` / ``min_score`` reflect the weakest
+    application in the group - the view a release gate would trust.
+    """
+
+    dimension: str
+    group_key: str
+    group_label: str
+    app_count: int
+    worst_grade: str
+    average_score: int
+    min_score: int
+    max_score: int
+    application_ids: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "dimension": self.dimension,
+            "group": self.group_label,
+            "app_count": self.app_count,
+            "worst_grade": self.worst_grade,
+            "average_score": self.average_score,
+            "min_score": self.min_score,
+            "max_score": self.max_score,
+            "application_ids": self.application_ids,
+        }
+
+
 SCORING_BASE = 100
 BONUS_CAP = 15
 GRADE_ORDER = ["A", "B", "C", "D", "F"]

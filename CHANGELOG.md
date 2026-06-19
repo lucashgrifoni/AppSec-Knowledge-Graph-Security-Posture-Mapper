@@ -5,6 +5,7 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 ## [Unreleased]
 
 ### Added
+- **Grouped posture scoring**: `appsec-kg score --by owner|environment|exposure|criticality` aggregates per-application scores into one row per group (app count, worst grade, average/min/max score, sorted worst-first), in `table`, `json` or `markdown`. `--by application` (default) is unchanged. New `GroupedScore` model and `scoring_service.group_scores`. Apps with several environments contribute to each; apps with no owner/environment fall into an explicit `(unassigned)` bucket.
 - Property-based tests (`hypothesis`) for the scoring algebra (`tests/unit/test_scoring_properties.py`): pin invariants for score clamping to `[0, 100]`, the bonus cap, `apply_capped_penalty` never crossing its cap, and grade monotonicity. New dev dependency `hypothesis`. This is the regression net before any change to the scoring core.
 
 ## [0.4.0] - 2026-06-17
