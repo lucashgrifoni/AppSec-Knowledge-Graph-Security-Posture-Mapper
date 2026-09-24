@@ -4,7 +4,7 @@
 
 > CLI-first **ASPM** (Application Security Posture Management) that ingests catalog, SBOM, SARIF, native scanner output and VEX into a deterministic knowledge graph with provenance on every node and edge; calculates an explainable posture score per application using CVSS, EPSS, KEV and VEX; and ships gates, diffs and badges so CI pipelines can act on the result.
 
-> **Version 0.4.0** (June 2026 — stabilization / maintenance freeze). See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md). 203 tests green; coverage gate 80% (currently 86%).
+> **Version 0.4.0** is the latest tag (June 2026). `main` carries unreleased work on top of it — grouped scoring, `Sbom` emission, property-based tests, and a round of CLI correctness fixes. See the `[Unreleased]` section of [`CHANGELOG.md`](CHANGELOG.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md). On `main`: 283 tests green; coverage gate 80% (currently 88%).
 
 ## What `appsec-kg` does
 
@@ -48,6 +48,8 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
+
+> **Windows:** if the clone sits under a deep path, `pip install` can fail mid-install with `OSError: [Errno 2] No such file or directory` on a nested dependency file. That is the 260-character `MAX_PATH` limit, not a packaging bug — some dependencies ship very long test-file paths. Either clone closer to the drive root or create the virtualenv at a short path (`python -m venv C:\venvs\appsec-kg`) and install from the project directory with that interpreter.
 
 ## Quickstart
 
@@ -108,11 +110,13 @@ appsec-kg diff ./build/graph.json ./build/graph.new.json \
 +---------------+-------------+-----------------+-------+-------+
 | Application   | Criticality | Exposure        | Score | Grade |
 +---------------+-------------+-----------------+-------+-------+
-| Marketing Site| medium      | internet_facing |    80 | B     |
-| Admin Portal  | high        | internal        |    63 | C     |
-| Payments API  | high        | internet_facing |    58 | D     |
+| Payments API  | high        | internet_facing |     0 | F     |
+| Marketing Site| medium      | internet_facing |    50 | D     |
+| Admin Portal  | high        | internal        |    68 | C     |
 +---------------+-------------+-----------------+-------+-------+
 ```
+
+Worst-first. These are the scores for the **enriched** graph built by the `ingest` command above — the EPSS and KEV feeds are what drive Payments API to `F` (`SCR-EPSS` on three dependencies, `SCR-KEV` on two). Ingesting the same workspace without `--epss-feed`/`--kev-feed` yields 58/`D`, 80/`B` and 63/`C` instead.
 
 The score is **explainable**: `appsec-kg explain app:payments-api` lists every `SCR-001`, `SCR-EPSS`, `SCR-KEV`, `SCR-BONUS-VEX` factor with the evidence path, the rule id, and the entity it points at.
 

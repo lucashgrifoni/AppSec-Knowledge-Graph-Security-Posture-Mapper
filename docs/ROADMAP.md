@@ -2,7 +2,15 @@
 
 Tracks delivered and planned milestones. This file is the source of truth for the backlog.
 
-> **Status (2026-06-17): maintenance freeze.** `v0.4.0` is the final planned release for the foreseeable future. Everything up to and including `v0.4.0` is shipped; everything after it is a **frozen backlog** — recorded and prioritised, but **not under active development** and with no committed timelines.
+> **Status (2026-08-05): development resumed, selectively.** The maintenance freeze declared with `v0.4.0` (2026-06-17) held for one day; work restarted on 2026-06-18 under a scope gate that only admits changes reinforcing the core idea (offline correlation, explainable score, DevSecOps integration). Items pulled out of the frozen backlog since then are listed under *Unreleased* below and live on `main` **untagged**. Everything still listed as frozen remains recorded and prioritised, but is **not under active development** and carries no committed timelines.
+
+## Unreleased (on `main`, no tag yet)
+
+- [x] **P1-17** Property-based tests with `hypothesis` over the scoring algebra.
+- [x] **P2-05** *(partial)* `score --by owner|environment|exposure|criticality`. The `--by release` dimension from the original scope is **not** implemented and stays in the backlog below.
+- [x] `Sbom` entities emitted during ingest from CycloneDX and SPDX documents (first supply-chain entity kind to be actually populated).
+- [x] GitHub Actions bumped to the v6 majors on 2026-06-17 (`09ab5b4`).
+- [x] CLI output-integrity fixes: `--format json` on stdout is now valid JSON, the gate/diff tables keep their `[rule_type]` markers, and `--out` no longer doubles carriage returns in CSV. See `CHANGELOG.md`.
 
 ## v0.1.0 - MVP (shipped 2026-04-24)
 
@@ -66,9 +74,8 @@ The items below were scoped and prioritised but are **intentionally not being bu
 
 ### Was planned for 0.4.0 ("equilibrado" scenario)
 
-- [ ] **P1-17** Property-based tests with `hypothesis`.
-- [ ] **P2-04** Reachability analysis via Semgrep Supply Chain.
-- [ ] **P2-05** Score `--by owner`, `--by release`, `--by environment`.
+- [ ] **P2-04** Reachability analysis via Semgrep Supply Chain (ingest third-party results only — building an analysis engine is out of scope).
+- [ ] **P2-05** *(remainder)* Score `--by release`. The other dimensions shipped; see *Unreleased* above.
 - [ ] **P2-10** Runs history (SQLite-backed persistence between runs).
 - [ ] **P2-11** Baseline-aware gate (`appsec-kg baseline set` + `gate --against-baseline`).
 - [ ] **P2-06** SLSA L2/L3 release flow with `slsa-framework/slsa-github-generator` + cosign + Rekor.
