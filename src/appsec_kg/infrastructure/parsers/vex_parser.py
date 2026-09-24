@@ -21,7 +21,12 @@ from typing import Any
 from appsec_kg.domain.entities import VexStatement
 from appsec_kg.domain.enums import VexJustification, VexState
 from appsec_kg.errors import ParseError
-from appsec_kg.infrastructure.parsers._common import make_provenance, parse_optional_datetime
+from appsec_kg.infrastructure.parsers._common import (
+    make_provenance,
+    parse_optional_datetime,
+    parser_entrypoint,
+    read_input_text,
+)
 
 _VALID_STATES = {state.value for state in VexState}
 _VALID_JUSTIFICATIONS = {justification.value for justification in VexJustification}
@@ -177,12 +182,13 @@ def _parse_cyclonedx_vex(
     return statements
 
 
+@parser_entrypoint
 def parse_vex(path: Path, *, ingested_at: datetime, source_path: str) -> list[VexStatement]:
     """Read a VEX file (CycloneDX VEX or OpenVEX) and return its statements."""
     if not path.is_file():
         return []
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_input_text(path))
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 

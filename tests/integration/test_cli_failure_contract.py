@@ -120,11 +120,20 @@ def test_real_gate_violation_still_exits_one(graph_path: Path) -> None:
         ("wrong_shape_string", '"a string"'),
         ("no_graph_keys", "{}"),
         ("nodes_not_a_list", '{"nodes": {"a": 1}}'),
+        # Windows PowerShell 5.1 writes UTF-16 when a graph is redirected with `>`.
+        ("utf16", '{"nodes": [], "edges": []}'.encode("utf-16")),
+        ("node_not_an_object", '{"nodes": [1]}'),
+        ("node_without_kind", '{"nodes": [{"id": "x"}]}'),
+        ("node_numeric_id", '{"nodes": [{"id": 1, "kind": "application"}]}'),
+        ("edge_not_an_object", '{"nodes": [], "edges": [1]}'),
     ],
 )
-def test_malformed_graph_is_a_parse_error(name: str, content: str, tmp_path: Path) -> None:
+def test_malformed_graph_is_a_parse_error(name: str, content: str | bytes, tmp_path: Path) -> None:
     bad = tmp_path / f"{name}.json"
-    bad.write_text(content, encoding="utf-8")
+    if isinstance(content, bytes):
+        bad.write_bytes(content)
+    else:
+        bad.write_text(content, encoding="utf-8")
 
     result = runner.invoke(app, ["score", str(bad)])
 
@@ -148,6 +157,49 @@ def test_malformed_graph_is_a_parse_error_for_every_graph_command(tmp_path: Path
         result = runner.invoke(app, args)
         assert result.exit_code == 2, f"{args[0]}: {result.output}"
         assert "PARSE_ERROR" in result.output, args[0]
+
+
+# -------------------------------------------------------------- malformed workspace
+
+
+@pytest.mark.parametrize(
+    ("relative", "content"),
+    [
+        ("findings/code.sarif", '{"runs": ["x"]}'),
+        ("findings/code.sarif", b'{"runs": []}\xff'),
+        ("sbom/app.cyclonedx.json", "[]"),
+        (
+            "catalog/applications.yaml",
+            "applications:\n  - id: app:a\n    name: A\n"
+            "    observed_at: '2026-01-01T00:00:00Z'\n    labels: [x, y]\n",
+        ),
+        (
+            "catalog/owners.yaml",
+            "base: &owner {id: o, name: O, team: t, observed_at: '2026-01-01T00:00:00Z'}\n"
+            "owners: [*owner]\n",
+        ),
+    ],
+)
+@pytest.mark.parametrize("command", ["validate", "ingest"])
+def test_malformed_workspace_file_is_a_parse_error(
+    command: str, relative: str, content: str | bytes, tmp_path: Path
+) -> None:
+    workspace = tmp_path / "ws"
+    target = workspace / relative
+    target.parent.mkdir(parents=True)
+    if isinstance(content, bytes):
+        target.write_bytes(content)
+    else:
+        target.write_text(content, encoding="utf-8")
+    args = [command, str(workspace)]
+    if command == "ingest":
+        args += ["--out", str(tmp_path / "graph.json")]
+
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 2, result.output
+    assert "PARSE_ERROR" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
 
 
 # ----------------------------------------------------------------- output guards

@@ -22,6 +22,8 @@ from appsec_kg.infrastructure.parsers._common import (
     compute_finding_fingerprint,
     make_provenance,
     parse_optional_datetime,
+    parser_entrypoint,
+    read_input_text,
 )
 
 _SEVERITY_BY_LABEL: dict[str, Severity] = {
@@ -53,7 +55,7 @@ def _severity_from_label(value: object) -> Severity:
 
 def _load_json(path: Path) -> Any:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(read_input_text(path))
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 
@@ -73,6 +75,7 @@ def _split_cvss(score_value: object) -> tuple[float | None, str | None, str | No
 # ---------------------------------------------------------------------------
 
 
+@parser_entrypoint
 def parse_trivy(path: Path, *, ingested_at: datetime, source_path: str) -> ScannerResult:
     """Parse Trivy JSON output (``trivy fs/image --format json``)."""
     if not path.is_file():
@@ -181,6 +184,7 @@ def parse_trivy(path: Path, *, ingested_at: datetime, source_path: str) -> Scann
 # ---------------------------------------------------------------------------
 
 
+@parser_entrypoint
 def parse_grype(path: Path, *, ingested_at: datetime, source_path: str) -> ScannerResult:
     """Parse Grype JSON output (``grype <target> -o json``)."""
     if not path.is_file():
@@ -289,6 +293,7 @@ def parse_grype(path: Path, *, ingested_at: datetime, source_path: str) -> Scann
 # ---------------------------------------------------------------------------
 
 
+@parser_entrypoint
 def parse_gitleaks(path: Path, *, ingested_at: datetime, source_path: str) -> ScannerResult:
     """Parse gitleaks JSON output (``gitleaks detect --report-format json``)."""
     if not path.is_file():
@@ -339,6 +344,7 @@ def parse_gitleaks(path: Path, *, ingested_at: datetime, source_path: str) -> Sc
 # ---------------------------------------------------------------------------
 
 
+@parser_entrypoint
 def parse_dependabot_alerts(
     path: Path, *, ingested_at: datetime, source_path: str
 ) -> ScannerResult:

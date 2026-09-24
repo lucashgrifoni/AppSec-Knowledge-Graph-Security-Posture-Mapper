@@ -23,6 +23,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from appsec_kg.errors import ParseError
+from appsec_kg.infrastructure.parsers._common import (
+    parser_entrypoint,
+    read_input_text,
+    short_repr,
+)
 
 _HEADER_DATE_RE = re.compile(r"score_date:([^,\s]+)")
 _CSV_REQUIRED_FIELDS = {"cve", "epss", "percentile"}
@@ -51,12 +56,14 @@ def _coerce_float(value: str, *, field: str, path: Path, row: int) -> float:
     try:
         number = float(value)
     except ValueError as exc:
-        raise ParseError(f"{path}: row {row}: field {field!r} is not numeric ({value!r})") from exc
+        raise ParseError(
+            f"{path}: row {row}: field {field!r} is not numeric ({short_repr(value)})"
+        ) from exc
     return number
 
 
 def _load_csv(path: Path) -> dict[str, EpssScore]:
-    text = path.read_text(encoding="utf-8")
+    text = read_input_text(path)
     if not text.strip():
         raise ParseError(f"{path}: empty EPSS snapshot")
 
@@ -97,7 +104,7 @@ def _load_csv(path: Path) -> dict[str, EpssScore]:
 
 def _load_json(path: Path) -> dict[str, EpssScore]:
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_input_text(path))
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 
@@ -130,6 +137,7 @@ def _load_json(path: Path) -> dict[str, EpssScore]:
     return scores
 
 
+@parser_entrypoint
 def load_epss_feed(path: Path) -> dict[str, EpssScore]:
     """Return a ``{CVE-ID: EpssScore}`` map from an EPSS CSV or JSON snapshot."""
     if not path.is_file():

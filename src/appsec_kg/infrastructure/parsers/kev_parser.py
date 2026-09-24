@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from appsec_kg.errors import ParseError
+from appsec_kg.infrastructure.parsers._common import parser_entrypoint, read_input_text
 
 
 @dataclass(frozen=True)
@@ -50,12 +51,13 @@ def _ransomware_use(value: object) -> bool | None:
     return None
 
 
+@parser_entrypoint
 def load_kev_feed(path: Path) -> dict[str, KevEntry]:
     """Return ``{CVE-ID-upper: KevEntry}`` from a CISA KEV JSON file."""
     if not path.is_file():
         raise ParseError(f"KEV feed not found: {path}")
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_input_text(path))
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 

@@ -15,6 +15,9 @@ from appsec_kg.infrastructure.parsers._common import (
     ParseError,
     make_provenance,
     parse_optional_datetime,
+    parser_entrypoint,
+    read_input_text,
+    short_repr,
 )
 
 
@@ -59,6 +62,7 @@ def _derive_dependency_id(purl: str | None, name: str, version: str) -> str:
     return f"dep:{name}@{version}"
 
 
+@parser_entrypoint
 def parse_cyclonedx(
     path: Path,
     *,
@@ -68,12 +72,18 @@ def parse_cyclonedx(
     if not path.is_file():
         return CycloneDXResult(None, [], [], {})
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = json.loads(read_input_text(path))
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
+    if not isinstance(document, dict):
+        raise ParseError(
+            f"{path}: CycloneDX root must be a JSON object, got {type(document).__name__}"
+        )
 
     if (bom_format := document.get("bomFormat")) and bom_format != "CycloneDX":
-        raise ParseError(f"{path}: unsupported bomFormat {bom_format!r}, expected 'CycloneDX'")
+        raise ParseError(
+            f"{path}: unsupported bomFormat {short_repr(bom_format)}, expected 'CycloneDX'"
+        )
 
     provenance = make_provenance("cyclonedx", "cyclonedx_parser", source_path, ingested_at)
 

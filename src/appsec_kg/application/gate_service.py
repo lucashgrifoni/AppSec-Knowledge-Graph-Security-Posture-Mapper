@@ -14,8 +14,9 @@ from appsec_kg.application.scoring_service import ScoringService
 from appsec_kg.domain.entities import Control, Finding
 from appsec_kg.domain.enums import EntityKind, FindingStatus
 from appsec_kg.domain.gate_policy import GatePolicy, GateRule
-from appsec_kg.errors import GateError, GateNotEvaluatedError, UnknownQueryError
+from appsec_kg.errors import GateError, GateNotEvaluatedError, ParseError, UnknownQueryError
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
+from appsec_kg.infrastructure.parsers._common import read_input_text, safe_load_yaml, short_repr
 
 _SEVERITY_RANK: dict[str, int] = {
     "info": 0,
@@ -148,7 +149,7 @@ def _format_validation_errors(exc: PydanticValidationError) -> str:
         message = err.get("msg", "invalid value")
         detail = f"  - {loc}: {message}"
         if "input" in err:
-            detail += f" (got {err['input']!r})"
+            detail += f" (got {short_repr(err['input'])})"
         lines.append(detail)
     return "\n".join(lines)
 
@@ -161,7 +162,9 @@ def load_policy(path: Path) -> GatePolicy:
             hint=f"Pass a YAML policy file via --policy. {_POLICY_SCHEMA_HINT}",
         )
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        raw = safe_load_yaml(read_input_text(path)) or {}
+    except ParseError as exc:  # over the input size limit, or not UTF-8
+        raise GateError(str(exc), code="GATE_ERROR", hint=exc.hint) from exc
     except yaml.YAMLError as exc:
         raise GateError(f"{path}: invalid YAML: {exc}", code="GATE_ERROR") from exc
     if not isinstance(raw, dict):

@@ -228,3 +228,17 @@ check. A gate that cannot evaluate fails closed rather than reporting a vacuous 
 `--allow-empty-graph` if an empty graph is legitimately expected.
 
 Every `AppSecKgError` carries a stable `code` (e.g. `WORKSPACE_NOT_FOUND`, `PARSE_ERROR`, `UNKNOWN_QUERY`, `GATE_ERROR`, `DIFF_ERROR`). The CLI renders them as `[CODE] message` plus an optional `hint:` line. See `src/appsec_kg/errors.py` for the full hierarchy.
+
+## Input files
+
+These rules apply to every file appsec-kg reads: workspace YAML and JSON, scanner output,
+the EPSS/KEV/OpenCRE feeds, `graph.json` and the gate policy.
+
+- The file must be UTF-8 and at most 64 MiB. A larger file, or one in another encoding, is
+  refused. Windows PowerShell 5.1 writes UTF-16 when output is redirected with `>`.
+- YAML aliases (`*name`) are refused: a few hundred bytes of nested aliases can expand into
+  billions of values. An anchor (`&name`) that nothing refers to is still accepted.
+- A file with the wrong shape (a list where a mapping belongs, a number where a string
+  belongs, a node without `kind`) is a `PARSE_ERROR`, exit 2, naming the file and, where
+  known, the entry (`applications[3]`, `runs[0].results[2]`, `nodes[12]`). For the gate
+  policy the code is `GATE_ERROR`, also exit 2. None of these ends in a traceback.

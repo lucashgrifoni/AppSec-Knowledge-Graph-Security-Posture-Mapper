@@ -22,6 +22,7 @@ from appsec_kg.domain.entities import (
 )
 from appsec_kg.domain.enums import EntityKind, RelationshipType
 from appsec_kg.domain.relationships import Relationship
+from appsec_kg.infrastructure.parsers._common import input_errors_as_parse_error
 
 GRAPH_SCHEMA_VERSION = "1.0.0"
 
@@ -135,13 +136,21 @@ class SecurityGraph:
         }
 
     @classmethod
-    def from_dict(cls, payload: dict[str, Any]) -> SecurityGraph:
+    def from_dict(cls, payload: dict[str, Any], *, source: object = None) -> SecurityGraph:
+        """Rebuild a graph from :meth:`to_dict` output.
+
+        A node or edge that does not validate raises a ParseError naming ``source`` (the
+        file it came from, when known) and its position, e.g. ``nodes[12]``.
+        """
         graph = cls()
-        for node in payload.get("nodes") or []:
-            entity = entity_from_dict(node)
-            graph.add_entity(entity)
-        for edge in payload.get("edges") or []:
-            graph.add_relationship(Relationship.model_validate(edge))
+        for idx, node in enumerate(payload.get("nodes") or []):
+            with input_errors_as_parse_error(source, f"nodes[{idx}]"):
+                if not isinstance(node, dict):
+                    raise TypeError(f"expected a JSON object, got {type(node).__name__}")
+                graph.add_entity(entity_from_dict(node))
+        for idx, edge in enumerate(payload.get("edges") or []):
+            with input_errors_as_parse_error(source, f"edges[{idx}]"):
+                graph.add_relationship(Relationship.model_validate(edge))
         return graph
 
 

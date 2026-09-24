@@ -18,6 +18,8 @@ from appsec_kg.infrastructure.parsers._common import (
     ParseError,
     make_provenance,
     parse_optional_datetime,
+    parser_entrypoint,
+    read_input_text,
 )
 
 
@@ -125,12 +127,13 @@ def _key_for_package(purl: str | None, ecosystem: str, name: str, version: str) 
     return f"dep:{ecosystem.lower()}:{name}@{version}"
 
 
+@parser_entrypoint
 def parse_osv(path: Path, *, ingested_at: datetime, source_path: str) -> OsvResult:
     """Parse an OSV JSON file (single record or list)."""
     if not path.is_file():
         return OsvResult()
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = json.loads(read_input_text(path))
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 

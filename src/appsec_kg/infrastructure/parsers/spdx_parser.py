@@ -16,7 +16,12 @@ from pathlib import Path
 from typing import Any
 
 from appsec_kg.domain.entities import Artifact, Dependency, Sbom
-from appsec_kg.infrastructure.parsers._common import ParseError, make_provenance
+from appsec_kg.infrastructure.parsers._common import (
+    ParseError,
+    make_provenance,
+    parser_entrypoint,
+    read_input_text,
+)
 
 
 @dataclass
@@ -53,6 +58,7 @@ def _detect_spdx_version(payload: dict[str, Any]) -> str:
     return "SPDX-2.3"
 
 
+@parser_entrypoint
 def parse_spdx(
     path: Path,
     *,
@@ -63,7 +69,7 @@ def parse_spdx(
     if not path.is_file():
         return SpdxResult()
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_input_text(path))
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
     if not isinstance(payload, dict):

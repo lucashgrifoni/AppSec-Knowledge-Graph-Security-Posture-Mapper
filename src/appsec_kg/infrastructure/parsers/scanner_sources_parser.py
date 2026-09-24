@@ -16,7 +16,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from appsec_kg.infrastructure.parsers._common import ParseError, load_yaml
+from appsec_kg.infrastructure.parsers._common import (
+    ParseError,
+    load_yaml,
+    parser_entrypoint,
+    short_repr,
+)
 
 
 @dataclass(frozen=True)
@@ -25,6 +30,7 @@ class ScannerSource:
     repository_id: str | None
 
 
+@parser_entrypoint
 def parse_scanner_sources(path: Path) -> dict[str, ScannerSource]:
     """Return ``{file name: link}``; an absent file declares no links."""
     data = load_yaml(path)
@@ -51,7 +57,7 @@ def parse_scanner_sources(path: Path) -> dict[str, ScannerSource]:
                 f"{path}: sources[{idx}] ({file_name}) must declare application_id or repository_id"
             )
         if file_name in sources:
-            raise ParseError(f"{path}: sources[{idx}] repeats file {file_name!r}")
+            raise ParseError(f"{path}: sources[{idx}] repeats file {short_repr(file_name)}")
         sources[file_name] = link
     return sources
 

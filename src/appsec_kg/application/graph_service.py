@@ -14,6 +14,7 @@ from appsec_kg.infrastructure.graph.networkx_graph import (
     build_graph_from_bundle,
     graph_metadata_from_bundle,
 )
+from appsec_kg.infrastructure.parsers._common import read_input_text
 from appsec_kg.observability import get_logger
 
 _logger = get_logger("graph")
@@ -53,11 +54,11 @@ class GraphService:
         return output_path
 
     def load(self, path: Path) -> SecurityGraph:
-        return SecurityGraph.from_dict(self._read_payload(path))
+        return SecurityGraph.from_dict(self._read_payload(path), source=path)
 
     def load_with_metadata(self, path: Path) -> tuple[SecurityGraph, dict[str, Any]]:
         payload = self._read_payload(path)
-        return SecurityGraph.from_dict(payload), payload.get("metadata") or {}
+        return SecurityGraph.from_dict(payload, source=path), payload.get("metadata") or {}
 
     @staticmethod
     def _read_payload(path: Path) -> dict[str, Any]:
@@ -67,7 +68,7 @@ class GraphService:
         surfaced as a raw `JSONDecodeError`/`AttributeError` traceback with exit 1 -
         which CI reads as "regression detected" rather than "bad input".
         """
-        raw = path.read_text(encoding="utf-8")
+        raw = read_input_text(path)
         try:
             payload = json.loads(raw)
         except json.JSONDecodeError as exc:
