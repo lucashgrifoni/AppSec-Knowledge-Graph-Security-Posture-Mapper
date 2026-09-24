@@ -155,6 +155,16 @@ appsec-kg gate ./build/graph.json --policy gate.yaml --sarif-out ./reports/gate.
 
 The optional `--sarif-out` writes a SARIF 2.1.0 file with one `result` per violation - directly consumable by `github/codeql-action/upload-sarif`. See `examples/gate.demo.yaml` for the four rule types (`query_max`, `min_score`, `max_severity`, `policy_coverage_min`).
 
+**The gate fails closed.** If the graph has no entities, or the policy declares no rules, every
+rule would be satisfied vacuously and the gate would exit 0 — so a failed artifact download or a
+wrong workspace path would turn a blocking gate green. In that situation `gate` refuses to render
+a verdict and exits **3** (`GATE_NOT_EVALUATED`) instead. Pass `--allow-empty-graph` when an empty
+graph is the expected input.
+
+```bash
+appsec-kg gate ./build/graph.json --policy gate.yaml --allow-empty-graph   # accept a vacuous pass
+```
+
 ### `explain <graph> <entity_id>`
 
 Drill-down over a single entity: payload, inbound/outbound edges, and (for applications) every `ScoreFactor` that contributed to the posture score with evidence.
@@ -187,7 +197,12 @@ Embed in any README with:
 | --- | --- |
 | 0 | success |
 | 1 | validation error / gate violation / regression detected |
-| 2 | parse/workspace/configuration error (missing graph, invalid YAML, unknown query, etc.) |
-| 3 | reserved for gate-specific failures (currently unused; gate uses 1) |
+| 2 | parse/workspace/configuration error (missing or malformed graph, invalid YAML, unknown query, unknown entity id, bad `--out` target, missing or invalid gate policy) |
+| 3 | the gate ran but could not evaluate anything (empty graph, or a policy with no rules) |
+
+The 1-vs-3 split on `gate` is deliberate and worth wiring into CI: **1 means the policy was
+evaluated and violated**, **3 means the verdict is meaningless** because there was nothing to
+check. A gate that cannot evaluate fails closed rather than reporting a vacuous `PASS` — pass
+`--allow-empty-graph` if an empty graph is legitimately expected.
 
 Every `AppSecKgError` carries a stable `code` (e.g. `WORKSPACE_NOT_FOUND`, `PARSE_ERROR`, `UNKNOWN_QUERY`, `GATE_ERROR`, `DIFF_ERROR`). The CLI renders them as `[CODE] message` plus an optional `hint:` line. See `src/appsec_kg/errors.py` for the full hierarchy.

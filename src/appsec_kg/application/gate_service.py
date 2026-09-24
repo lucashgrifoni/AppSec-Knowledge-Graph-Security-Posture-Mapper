@@ -14,7 +14,7 @@ from appsec_kg.application.scoring_service import ScoringService
 from appsec_kg.domain.entities import Control, Finding
 from appsec_kg.domain.enums import EntityKind, FindingStatus
 from appsec_kg.domain.gate_policy import GatePolicy, GateRule
-from appsec_kg.errors import GateError, UnknownQueryError
+from appsec_kg.errors import GateError, GateNotEvaluatedError, UnknownQueryError
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
 
 _SEVERITY_RANK: dict[str, int] = {
@@ -130,12 +130,35 @@ class GateResult:
         }
 
 
+_POLICY_SCHEMA_HINT = (
+    "See the `gate` section of docs/CLI_USAGE.md and examples/gate.demo.yaml for the policy schema."
+)
+
+
+def _format_validation_errors(exc: PydanticValidationError) -> str:
+    """Render pydantic errors as one readable line each.
+
+    The raw ``exc.errors()`` list is a Python repr of dicts carrying pydantic's internal
+    taxonomy and version-pinned URLs - unreadable in a CI log and useless to the person
+    fixing the YAML.
+    """
+    lines = []
+    for err in exc.errors():
+        loc = ".".join(str(part) for part in err.get("loc", ())) or "<root>"
+        message = err.get("msg", "invalid value")
+        detail = f"  - {loc}: {message}"
+        if "input" in err:
+            detail += f" (got {err['input']!r})"
+        lines.append(detail)
+    return "\n".join(lines)
+
+
 def load_policy(path: Path) -> GatePolicy:
     if not path.is_file():
         raise GateError(
             f"gate policy not found: {path}",
             code="GATE_ERROR",
-            hint="Pass a YAML policy file via --policy (see docs/GATE_POLICY.md).",
+            hint=f"Pass a YAML policy file via --policy. {_POLICY_SCHEMA_HINT}",
         )
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -147,9 +170,9 @@ def load_policy(path: Path) -> GatePolicy:
         return GatePolicy.model_validate(raw)
     except PydanticValidationError as exc:
         raise GateError(
-            f"{path}: invalid policy: {exc.errors()}",
+            f"{path}: invalid policy:\n{_format_validation_errors(exc)}",
             code="GATE_ERROR",
-            hint="Run `appsec-kg gate --help` and see docs/GATE_POLICY.md for the schema.",
+            hint=_POLICY_SCHEMA_HINT,
         ) from exc
 
 
@@ -165,7 +188,41 @@ class GateService:
         self._queries = query_service or QueryService()
         self._scoring = scoring_service or ScoringService()
 
-    def evaluate(self, graph: SecurityGraph, policy: GatePolicy) -> GateResult:
+    def evaluate(
+        self,
+        graph: SecurityGraph,
+        policy: GatePolicy,
+        *,
+        allow_empty: bool = False,
+    ) -> GateResult:
+        """Evaluate ``policy`` against ``graph``.
+
+        Fails closed when there is nothing to evaluate. A graph with no entities (a
+        failed artifact download, a wrong workspace path, a partial checkout) or a
+        policy with no rules would otherwise satisfy every rule vacuously and exit 0,
+        so CI would read "nothing was checked" as "everything passed". Pass
+        ``allow_empty=True`` to opt into the old vacuous-pass behaviour.
+        """
+        if not allow_empty:
+            if not graph.entities:
+                raise GateNotEvaluatedError(
+                    "the graph contains no entities, so no rule could actually be "
+                    "checked - refusing to report PASS.",
+                    hint=(
+                        "Confirm the graph was produced by a successful `ingest` of the "
+                        "intended workspace, or pass --allow-empty-graph if an empty "
+                        "graph is expected here."
+                    ),
+                )
+            if not policy.rules:
+                raise GateNotEvaluatedError(
+                    "the policy defines no rules, so the gate would pass vacuously.",
+                    hint=(
+                        "Add at least one rule to the policy, or pass --allow-empty-graph "
+                        "to accept a vacuous pass."
+                    ),
+                )
+
         rule_results: list[RuleResult] = []
         for rule in policy.rules:
             rule_results.append(self._evaluate_rule(graph, rule))

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from appsec_kg.application.parse_result import ParsedBundle
+from appsec_kg.errors import ParseError
 from appsec_kg.infrastructure.graph.networkx_graph import (
     SecurityGraph,
     build_graph_from_bundle,
@@ -52,9 +53,45 @@ class GraphService:
         return output_path
 
     def load(self, path: Path) -> SecurityGraph:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        return SecurityGraph.from_dict(payload)
+        return SecurityGraph.from_dict(self._read_payload(path))
 
     def load_with_metadata(self, path: Path) -> tuple[SecurityGraph, dict[str, Any]]:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = self._read_payload(path)
         return SecurityGraph.from_dict(payload), payload.get("metadata") or {}
+
+    @staticmethod
+    def _read_payload(path: Path) -> dict[str, Any]:
+        """Read and shape-check a graph.json, failing with a stable error code.
+
+        Without this, a truncated or unrelated JSON file reached `from_dict` and
+        surfaced as a raw `JSONDecodeError`/`AttributeError` traceback with exit 1 -
+        which CI reads as "regression detected" rather than "bad input".
+        """
+        raw = path.read_text(encoding="utf-8")
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ParseError(
+                f"{path} is not valid JSON: {exc}",
+                hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+            ) from exc
+        if not isinstance(payload, dict):
+            raise ParseError(
+                f"{path} is not an appsec-kg graph: expected a JSON object, "
+                f"got {type(payload).__name__}.",
+                hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+            )
+        for key in ("nodes", "edges"):
+            value = payload.get(key)
+            if value is not None and not isinstance(value, list):
+                raise ParseError(
+                    f"{path} is not an appsec-kg graph: {key!r} must be a list, "
+                    f"got {type(value).__name__}.",
+                    hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+                )
+        if "nodes" not in payload and "edges" not in payload:
+            raise ParseError(
+                f"{path} is not an appsec-kg graph: no 'nodes' or 'edges' key.",
+                hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+            )
+        return payload

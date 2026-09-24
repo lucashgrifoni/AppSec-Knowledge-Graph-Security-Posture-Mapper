@@ -69,6 +69,18 @@ class GateError(AppSecKgError):
     code = "GATE_ERROR"
 
 
+class GateNotEvaluatedError(GateError):
+    """The gate could not evaluate the policy, so its verdict means nothing.
+
+    Distinct from a gate *violation* (which is a real, evaluated FAIL) and from a
+    configuration error. Raised when there is nothing to evaluate - an empty graph or
+    a policy with no rules - so the gate fails closed instead of reporting a vacuous
+    PASS that CI would read as a genuine green.
+    """
+
+    code = "GATE_NOT_EVALUATED"
+
+
 class DiffError(AppSecKgError):
     code = "DIFF_ERROR"
 
@@ -82,6 +94,7 @@ __all__ = [
     "DiffError",
     "ExportError",
     "GateError",
+    "GateNotEvaluatedError",
     "IngestError",
     "ParseError",
     "QueryError",
