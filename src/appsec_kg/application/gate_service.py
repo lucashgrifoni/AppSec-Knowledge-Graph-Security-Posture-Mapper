@@ -215,8 +215,10 @@ class GateService:
         Fails closed when there is nothing to evaluate. A graph with no entities (a
         failed artifact download, a wrong workspace path, a partial checkout) or a
         policy with no rules would otherwise satisfy every rule vacuously and exit 0,
-        so CI would read "nothing was checked" as "everything passed". Pass
-        ``allow_empty=True`` to opt into the old vacuous-pass behaviour.
+        so CI would read "nothing was checked" as "everything passed". The same holds
+        per rule: ``min_score`` and ``policy_coverage_min`` measure applications, so on a
+        graph with none they raise instead of passing. Pass ``allow_empty=True`` to opt
+        into the old vacuous-pass behaviour.
         """
         if not allow_empty:
             if not graph.entities:
@@ -240,7 +242,7 @@ class GateService:
 
         rule_results: list[RuleResult] = []
         for rule in policy.rules:
-            rule_results.append(self._evaluate_rule(graph, rule))
+            rule_results.append(self._evaluate_rule(graph, rule, allow_empty=allow_empty))
         passed = all(r.passed for r in rule_results)
         return GateResult(
             passed=passed,
@@ -250,15 +252,17 @@ class GateService:
             on_fail_message=policy.on_fail.get("message", ""),
         )
 
-    def _evaluate_rule(self, graph: SecurityGraph, rule: GateRule) -> RuleResult:
+    def _evaluate_rule(
+        self, graph: SecurityGraph, rule: GateRule, *, allow_empty: bool
+    ) -> RuleResult:
         if rule.type == "query_max":
             return self._eval_query_max(graph, rule)
         if rule.type == "min_score":
-            return self._eval_min_score(graph, rule)
+            return self._eval_min_score(graph, rule, allow_empty=allow_empty)
         if rule.type == "max_severity":
             return self._eval_max_severity(graph, rule)
         if rule.type == "policy_coverage_min":
-            return self._eval_policy_coverage_min(graph, rule)
+            return self._eval_policy_coverage_min(graph, rule, allow_empty=allow_empty)
         return RuleResult(
             name=rule.name,
             rule_type=rule.type,
@@ -284,8 +288,23 @@ class GateService:
 
         rows = result.rows
         if rule.filter:
+            # A key the query does not declare matches no row, so a typo (`severty`) used
+            # to count 0 and pass. Values compare as text ignoring case: `Critical` matches
+            # `critical`, and a boolean column matches `true` / `false`.
+            columns = result.definition.columns
+            unknown = [key for key in rule.filter if key not in columns]
+            if unknown:
+                raise GateError(
+                    f"rule {rule.name!r}: filter key {unknown[0]!r} is not a column of "
+                    f"query {rule.query!r}",
+                    code="GATE_ERROR",
+                    hint=f"Columns of {rule.query!r}: {', '.join(columns)}.",
+                )
+            wanted = {key: value.casefold() for key, value in rule.filter.items()}
             rows = [
-                row for row in rows if all(str(row.get(k)) == v for k, v in rule.filter.items())
+                row
+                for row in rows
+                if all(str(row.get(k)).casefold() == v for k, v in wanted.items())
             ]
         passed = len(rows) <= max_rows
         detail = f"{len(rows)} row(s) in {rule.query!r} (max={max_rows})"
@@ -299,10 +318,14 @@ class GateService:
             evidence={"row_count": len(rows), "max_rows": max_rows},
         )
 
-    def _eval_min_score(self, graph: SecurityGraph, rule: GateRule) -> RuleResult:
+    def _eval_min_score(
+        self, graph: SecurityGraph, rule: GateRule, *, allow_empty: bool
+    ) -> RuleResult:
         threshold = rule.threshold if rule.threshold is not None else 0
         scores = self._scoring.score_applications(graph)
         if not scores:
+            if not allow_empty:
+                raise _no_applications_to_measure(rule)
             return RuleResult(
                 name=rule.name,
                 rule_type=rule.type,
@@ -364,7 +387,9 @@ class GateService:
             },
         )
 
-    def _eval_policy_coverage_min(self, graph: SecurityGraph, rule: GateRule) -> RuleResult:
+    def _eval_policy_coverage_min(
+        self, graph: SecurityGraph, rule: GateRule, *, allow_empty: bool
+    ) -> RuleResult:
         if not rule.control_family or rule.min_coverage_pct is None:
             raise GateError(
                 f"rule {rule.name!r}: policy_coverage_min requires `control_family` and `min_coverage_pct`",
@@ -372,6 +397,8 @@ class GateService:
             )
         applications = graph.nodes_by_kind(EntityKind.APPLICATION)
         if not applications:
+            if not allow_empty:
+                raise _no_applications_to_measure(rule)
             return RuleResult(
                 name=rule.name,
                 rule_type=rule.type,
@@ -404,6 +431,19 @@ class GateService:
             detail=detail,
             evidence={"coverage_pct": pct, "min_pct": rule.min_coverage_pct},
         )
+
+
+def _no_applications_to_measure(rule: GateRule) -> GateNotEvaluatedError:
+    """A per-application rule on a graph with no Application node has measured nothing."""
+    return GateNotEvaluatedError(
+        f"rule {rule.name!r} ({rule.type}) measures applications and the graph contains "
+        "none, so it could not be checked - refusing to report PASS.",
+        hint=(
+            "Confirm catalog/applications.yaml was present when the graph was ingested "
+            "(`appsec-kg validate` warns when it is missing), or pass --allow-empty-graph "
+            "to accept a vacuous pass."
+        ),
+    )
 
 
 def render_gate_table(result: GateResult) -> str:

@@ -73,6 +73,7 @@ class WorkspaceLoader:
         self._load_spdx(layout, bundle)
         self._load_osv(layout, bundle)
         self._load_scanners(layout, bundle)
+        self._warn_if_no_findings_source(layout, bundle)
         self._load_vex(layout, bundle)
         return bundle
 
@@ -112,6 +113,19 @@ class WorkspaceLoader:
                 parse_applications(
                     layout.applications_file,
                     ingested_at=self._now,
+                    source_path=layout.relative(layout.applications_file),
+                )
+            )
+        else:
+            bundle.issues.append(
+                ValidationIssue(
+                    level="warning",
+                    code="missing-file",
+                    message=(
+                        "File catalog/applications.yaml not found: the graph will hold no "
+                        "application, so nothing is scored and the gate rules min_score and "
+                        "policy_coverage_min have nothing to measure"
+                    ),
                     source_path=layout.relative(layout.applications_file),
                 )
             )
@@ -453,6 +467,35 @@ class WorkspaceLoader:
                     findings=len(result.findings),
                     vulnerabilities=len(result.vulnerabilities),
                 )
+
+    def _warn_if_no_findings_source(self, layout: WorkspaceLayout, bundle: ParsedBundle) -> None:
+        """Say so when no file could have produced a Finding.
+
+        Zero findings from a scanner that ran is a clean result; zero findings because the
+        findings artifact never reached the workspace looks identical in the graph, and a
+        `max_severity` gate passes on both.
+        """
+        sources = (
+            layout.sarif_files()
+            + layout.trivy_files()
+            + layout.grype_files()
+            + layout.gitleaks_files()
+            + layout.dependabot_files()
+        )
+        if sources:
+            return
+        bundle.issues.append(
+            ValidationIssue(
+                level="warning",
+                code="no-findings-sources",
+                message=(
+                    "No findings source found (*.sarif, *.trivy.json, *.grype.json, "
+                    "*.gitleaks.json, *.dependabot.json): the graph will hold no finding, "
+                    "which a max_severity gate cannot tell apart from a clean scan"
+                ),
+                source_path=layout.relative(layout.findings_dir),
+            )
+        )
 
     def _scanner_link(
         self,

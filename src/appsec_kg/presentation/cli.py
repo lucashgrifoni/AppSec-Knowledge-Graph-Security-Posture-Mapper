@@ -875,7 +875,8 @@ def gate_cmd(
         False,
         "--allow-empty-graph",
         help=(
-            "Report PASS even when the graph has no entities or the policy has no rules. "
+            "Report PASS even when the graph has no entities, the policy has no rules, or "
+            "a min_score / policy_coverage_min rule finds no application to measure. "
             "Off by default: an unevaluated gate fails closed."
         ),
     ),

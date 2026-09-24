@@ -45,6 +45,8 @@ Parse every file in the workspace and report files found / missing / invalid wit
 appsec-kg validate ./examples/demo-workspace
 ```
 
+Two missing inputs are reported as warnings, so `validate` still exits 0: no `catalog/applications.yaml` (`missing-file`), and no findings file at all under `findings/` (`*.sarif`, `*.trivy.json`, `*.grype.json`, `*.gitleaks.json`, `*.dependabot.json`: `no-findings-sources`). Without the first, nothing is scored. Without the second, the graph holds no finding, which looks the same as a clean scan. `ingest` records both in `graph.json` under `metadata.issues`.
+
 ### `ingest <workspace>`
 
 Ingest a workspace and write a deterministic `graph.json`.
@@ -175,13 +177,27 @@ appsec-kg gate ./build/graph.json --policy gate.yaml --format markdown --out ./r
 appsec-kg gate ./build/graph.json --policy gate.yaml --sarif-out ./reports/gate.sarif
 ```
 
-The optional `--sarif-out` writes a SARIF 2.1.0 file with one `result` per violation - directly consumable by `github/codeql-action/upload-sarif`. See `examples/gate.demo.yaml` for the four rule types (`query_max`, `min_score`, `max_severity`, `policy_coverage_min`).
+The optional `--sarif-out` writes a SARIF 2.1.0 file with one `result` per violation - directly consumable by `github/codeql-action/upload-sarif`.
+
+The policy holds four rule types; `examples/gate.demo.yaml` uses two of them.
+
+| Type | Fails when | Notes |
+| --- | --- | --- |
+| `query_max` | the catalog query `query` returns more than `max_rows` rows (default 0) | `filter` keeps only the rows whose columns hold the given values. Every `filter` key must be a column of the query, or the policy is a `GATE_ERROR` (exit 2); `appsec-kg query <graph> <name> --format json` lists the columns. Values compare as text, ignoring case: `critical` matches `Critical`, and a boolean column matches `true` or `false`. |
+| `min_score` | an application scores below `threshold` | Needs at least one application. |
+| `max_severity` | a finding in status `finding_status` (default `open`) has a severity above `severity` | A finding at exactly `severity` passes. |
+| `policy_coverage_min` | fewer than `min_coverage_pct` percent of applications have an enforced control of `control_family` | `control_family` is compared ignoring case. Needs at least one application. |
 
 **The gate fails closed.** If the graph has no entities, or the policy declares no rules, every
 rule would be satisfied vacuously and the gate would exit 0 — so a failed artifact download or a
 wrong workspace path would turn a blocking gate green. In that situation `gate` refuses to render
-a verdict and exits **3** (`GATE_NOT_EVALUATED`) instead. Pass `--allow-empty-graph` when an empty
-graph is the expected input.
+a verdict and exits **3** (`GATE_NOT_EVALUATED`) instead. The same goes for a single rule with
+nothing to measure: `min_score` and `policy_coverage_min` on a graph with no application (for
+example, one ingested without `catalog/applications.yaml`) exit **3** instead of passing.
+`query_max` and `max_severity` count rows and findings, and zero is a genuine pass for them. A
+workspace with no findings file at all gets a `no-findings-sources` warning from `validate`,
+because the gate cannot tell that case apart from a clean scan. Pass `--allow-empty-graph` when
+an empty graph, or a graph with no application, is the expected input.
 
 ```bash
 appsec-kg gate ./build/graph.json --policy gate.yaml --allow-empty-graph   # accept a vacuous pass
@@ -220,7 +236,7 @@ Embed in any README with:
 | 0 | success |
 | 1 | validation error / gate violation / regression detected |
 | 2 | parse/workspace/configuration error (missing or malformed graph, invalid YAML, unknown query, unknown entity id, bad `--out` target, missing or invalid gate policy) |
-| 3 | the gate ran but could not evaluate anything (empty graph, or a policy with no rules) |
+| 3 | the gate ran but could not evaluate the policy (empty graph, a policy with no rules, or a `min_score` / `policy_coverage_min` rule on a graph with no application) |
 
 The 1-vs-3 split on `gate` is deliberate and worth wiring into CI: **1 means the policy was
 evaluated and violated**, **3 means the verdict is meaningless** because there was nothing to
