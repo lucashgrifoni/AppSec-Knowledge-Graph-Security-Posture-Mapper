@@ -647,6 +647,32 @@ def test_policy_coverage_min_compares_the_covered_share_with_the_minimum(
     assert "1/2" in result.rules[0].detail
 
 
+@pytest.mark.parametrize(
+    ("covered", "total", "min_pct", "passed", "shown"),
+    [
+        (199, 200, 100, False, 99),
+        (179, 200, 90, False, 89),
+        (2, 3, 67, False, 66),
+        (2, 3, 66, True, 66),
+        (180, 200, 90, True, 90),
+    ],
+    ids=["199of200-min100", "179of200-min90", "2of3-min67", "2of3-min66", "180of200-min90"],
+)
+def test_policy_coverage_min_compares_the_exact_share_not_a_rounded_one(
+    covered: int, total: int, min_pct: int, passed: bool, shown: int
+) -> None:
+    """199 of 200 is not 100%: the share used to be rounded before it was compared."""
+    apps = [_app(f"app:{i:03d}") for i in range(total)]
+    graph = _graph(*apps, _control("c:sast", "SAST", [a.id for a in apps[:covered]]))
+
+    result = GateService().evaluate(graph, _coverage("SAST", min_pct))
+
+    assert result.passed is passed
+    # Shown rounded down, so the percentage never reads as meeting a minimum it misses.
+    assert result.rules[0].evidence["coverage_pct"] == shown
+    assert f"{covered}/{total}" in result.rules[0].detail
+
+
 @pytest.mark.parametrize("family", ["SAST", "sast", "Sast"])
 def test_policy_coverage_min_compares_the_family_ignoring_case(family: str) -> None:
     graph = _graph(_app("app:a"), _control("c:sast", "SAST", ["app:a"]))

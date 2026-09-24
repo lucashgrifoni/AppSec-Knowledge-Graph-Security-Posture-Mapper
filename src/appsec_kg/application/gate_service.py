@@ -500,8 +500,10 @@ class GateService:
                 ):
                     covered += 1
                     break
-        pct = int(round((covered / len(applications)) * 100))
-        passed = pct >= rule.min_coverage_pct
+        # Compared exactly, in integers: rounding first made 199 of 200 read as 100%. The
+        # percentage shown is rounded down, so it never reads as meeting a minimum it misses.
+        passed = covered * 100 >= rule.min_coverage_pct * len(applications)
+        pct = covered * 100 // len(applications)
         detail = (
             f"{rule.control_family!r} control coverage = {pct}% "
             f"({covered}/{len(applications)} apps, min={rule.min_coverage_pct}%)"
