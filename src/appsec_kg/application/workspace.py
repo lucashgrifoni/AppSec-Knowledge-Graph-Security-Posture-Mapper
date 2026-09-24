@@ -130,6 +130,11 @@ class WorkspaceLayout:
             return []
         return sorted(p for p in self.findings_dir.glob("*.dependabot.json") if p.is_file())
 
+    @property
+    def scanner_sources_file(self) -> Path:
+        """Links Trivy/Grype/gitleaks/Dependabot files to an application or repository."""
+        return self.findings_dir / "sources.yaml"
+
     def relative(self, path: Path) -> str:
         """Return ``path`` as a POSIX-style string relative to the workspace root."""
         try:

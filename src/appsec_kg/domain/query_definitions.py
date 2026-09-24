@@ -476,9 +476,8 @@ def _q_secrets_active_in_default_branch(graph: SecurityGraph) -> list[QueryRow]:
                 "rule_id": finding.rule_id or "",
                 "tool": finding.tool,
                 "repository_id": finding.repository_id or "",
-                "default_branch": getattr(repo, "default_branch", "main")
-                if isinstance(repo, Repository)
-                else "main",
+                # Only a linked Repository knows its default branch; never guess one.
+                "default_branch": repo.default_branch if isinstance(repo, Repository) else "",
                 "location": finding.location or "",
                 "severity": finding.severity.value,
             }

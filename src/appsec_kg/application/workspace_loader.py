@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 
 from appsec_kg.application.parse_result import ParsedBundle, ValidationIssue
 from appsec_kg.application.workspace import WorkspaceLayout
@@ -42,6 +43,10 @@ from appsec_kg.infrastructure.parsers.scanner_parsers import (
     parse_gitleaks,
     parse_grype,
     parse_trivy,
+)
+from appsec_kg.infrastructure.parsers.scanner_sources_parser import (
+    ScannerSource,
+    parse_scanner_sources,
 )
 from appsec_kg.infrastructure.parsers.spdx_parser import parse_spdx
 from appsec_kg.infrastructure.parsers.vex_parser import parse_vex
@@ -392,41 +397,21 @@ class WorkspaceLoader:
             dep_index[f"dep:{dep.ecosystem.lower()}:{dep.package_name}@{dep.version}"] = dep.id
             dep_index[f"dep:{dep.ecosystem.lower()}:{dep.package_name}"] = dep.id
 
-        sources: list[tuple[str, Callable[[], list[ScannerResult]]]] = [
-            (
-                "trivy",
-                lambda: [
-                    parse_trivy(p, ingested_at=self._now, source_path=layout.relative(p))
-                    for p in layout.trivy_files()
-                ],
-            ),
-            (
-                "grype",
-                lambda: [
-                    parse_grype(p, ingested_at=self._now, source_path=layout.relative(p))
-                    for p in layout.grype_files()
-                ],
-            ),
-            (
-                "gitleaks",
-                lambda: [
-                    parse_gitleaks(p, ingested_at=self._now, source_path=layout.relative(p))
-                    for p in layout.gitleaks_files()
-                ],
-            ),
-            (
-                "dependabot",
-                lambda: [
-                    parse_dependabot_alerts(
-                        p, ingested_at=self._now, source_path=layout.relative(p)
-                    )
-                    for p in layout.dependabot_files()
-                ],
-            ),
+        scanners: list[tuple[str, Callable[..., ScannerResult], list[Path]]] = [
+            ("trivy", parse_trivy, layout.trivy_files()),
+            ("grype", parse_grype, layout.grype_files()),
+            ("gitleaks", parse_gitleaks, layout.gitleaks_files()),
+            ("dependabot", parse_dependabot_alerts, layout.dependabot_files()),
         ]
+        links = parse_scanner_sources(layout.scanner_sources_file)
 
-        for tool, factory in sources:
-            for result in factory():
+        for tool, parse, paths in scanners:
+            for path in paths:
+                source_path = layout.relative(path)
+                result = parse(path, ingested_at=self._now, source_path=source_path)
+                application_id, repository_id = self._scanner_link(
+                    bundle, links.get(path.name), result, source_path=source_path
+                )
                 for vuln in result.vulnerabilities:
                     if vuln.id in seen_vuln_ids:
                         continue
@@ -435,6 +420,13 @@ class WorkspaceLoader:
                 for finding in result.findings:
                     if finding.id in seen_finding_ids:
                         continue
+                    if application_id or repository_id:
+                        finding = finding.model_copy(
+                            update={
+                                "application_id": application_id,
+                                "repository_id": repository_id,
+                            }
+                        )
                     bundle.findings.append(finding)
                     seen_finding_ids.add(finding.id)
                 for pkg_key, vuln_ids in result.package_to_vuln_ids.items():
@@ -465,6 +457,59 @@ class WorkspaceLoader:
                     findings=len(result.findings),
                     vulnerabilities=len(result.vulnerabilities),
                 )
+
+    def _scanner_link(
+        self,
+        bundle: ParsedBundle,
+        link: ScannerSource | None,
+        result: ScannerResult,
+        *,
+        source_path: str,
+    ) -> tuple[str | None, str | None]:
+        """Resolve the application/repository a scanner file's findings belong to.
+
+        These formats carry no such field, so an unlisted file or an id missing from the
+        catalog leaves its findings unattributed: no APP_HAS_FINDING / REPO_HAS_FINDING edge,
+        no score impact. That is reported per file instead of passing silently.
+        """
+        file_name = source_path.rsplit("/", 1)[-1]
+        if link is None:
+            bundle.issues.append(
+                ValidationIssue(
+                    level="warning",
+                    code="scanner-source-unlinked",
+                    message=(
+                        f"{file_name} has no entry in findings/sources.yaml; its "
+                        f"{len(result.findings)} finding(s) are ingested but not tied to any "
+                        "application or repository, so no score or per-repository query "
+                        "counts them."
+                    ),
+                    source_path=source_path,
+                )
+            )
+            return None, None
+        application_id = link.application_id
+        repository_id = link.repository_id
+        unresolved: list[tuple[str, str]] = []
+        if application_id is not None and application_id not in {a.id for a in bundle.applications}:
+            unresolved.append(("application_id", application_id))
+            application_id = None
+        if repository_id is not None and repository_id not in {r.id for r in bundle.repositories}:
+            unresolved.append(("repository_id", repository_id))
+            repository_id = None
+        for field_name, value in unresolved:
+            bundle.issues.append(
+                ValidationIssue(
+                    level="warning",
+                    code="scanner-source-unresolved",
+                    message=(
+                        f"findings/sources.yaml links {file_name} to unknown "
+                        f"{field_name}={value!r}; that link is not applied."
+                    ),
+                    source_path=source_path,
+                )
+            )
+        return application_id, repository_id
 
     def _load_vex(self, layout: WorkspaceLayout, bundle: ParsedBundle) -> None:
         for vex_path in layout.vex_files():

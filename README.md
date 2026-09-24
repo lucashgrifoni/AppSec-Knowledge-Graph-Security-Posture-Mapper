@@ -15,7 +15,7 @@
 - SPDX 2.3 - 3.0.
 - OSV (osv.dev export).
 - CycloneDX VEX 1.5 and OpenVEX 0.x.
-- Trivy JSON, Grype JSON, gitleaks JSON, GitHub Dependabot alerts JSON.
+- Trivy JSON, Grype JSON, gitleaks JSON, GitHub Dependabot alerts JSON (linked to an application or repository through `findings/sources.yaml`; see [docs/CLI_USAGE.md](docs/CLI_USAGE.md)).
 
 **Enrich** (offline snapshots; user supplies the file):
 - EPSS v4 (FIRST.org daily snapshot).

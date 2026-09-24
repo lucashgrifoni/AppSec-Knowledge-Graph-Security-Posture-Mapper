@@ -32,7 +32,7 @@ Output formats: `table` (default, Rich), `json`, `markdown`, `csv`.
 | Name | Severity | Purpose |
 | --- | --- | --- |
 | `top-blast-radius-dependencies` | high | Vulnerable dependencies ranked by how many applications they reach. |
-| `secrets-active-in-default-branch` | high | Open secret-scan findings on repositories' default branches (gitleaks, github-secret-scanning). |
+| `secrets-active-in-default-branch` | high | Open secret-scan findings on repositories' default branches (gitleaks, github-secret-scanning). `default_branch` is the linked repository's; a finding with no repository link reports empty `repository_id` and `default_branch`. |
 | `iac-misconfig-in-internet-facing` | high | IaC misconfiguration findings (Checkov/tfsec/Trivy IaC/kubelinter/kics) on internet-facing applications. |
 | `pipelines-without-slsa-attestation` | medium | Pipelines that produced an artifact without producing a SLSA-style attestation. |
 | `controls-without-evidence` | medium | Enforced controls with no evidence attached to any release. |

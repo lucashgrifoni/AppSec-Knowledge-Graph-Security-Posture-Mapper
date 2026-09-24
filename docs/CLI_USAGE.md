@@ -71,6 +71,26 @@ appsec-kg ingest ./examples/demo-workspace \
   --out ./build/graph.json
 ```
 
+#### Linking scanner output to applications and repositories
+
+SARIF results name their application and repository in `properties.application_id` / `properties.repository_id`. Trivy (`*.trivy.json`), Grype (`*.grype.json`), gitleaks (`*.gitleaks.json`) and Dependabot alerts (`*.dependabot.json`) have no such field, so the workspace declares the link once per file in the optional `findings/sources.yaml`:
+
+```yaml
+sources:
+  - file: payments-api.gitleaks.json   # file name inside findings/
+    repository_id: repo:payments-api
+  - file: payments-api.trivy.json
+    application_id: app:payments-api
+```
+
+Each entry names a file and at least one of `application_id` / `repository_id`, which must exist in the catalog. Every finding from that file gets those ids, so it is linked through `APP_HAS_FINDING` / `REPO_HAS_FINDING` and counts in the score (`SCR-001`, `SCR-002`) and in per-repository queries such as `secrets-active-in-default-branch`. A repository link is enough for scoring: the application is reached through its `APP_HAS_REPOSITORY` edge. Nothing is inferred from file names or scan targets:
+
+- a scanner file with no entry raises a `scanner-source-unlinked` warning naming the file; its findings are ingested but belong to no application or repository;
+- an entry whose id is not in the catalog raises a `scanner-source-unresolved` warning, and that id is not applied;
+- a malformed `sources.yaml` (not a list, an entry without `file`, an entry with neither id, a file listed twice) is a parse error.
+
+Independently of `sources.yaml`, a vulnerability reported by Trivy, Grype or Dependabot is also attached to a dependency already known from an SBOM when the package identifier matches (`DEPENDENCY_HAS_VULNERABILITY`), and is then scored through that dependency.
+
 ### `list-queries`
 
 Print the catalog of available queries (22 in 0.3.0).
