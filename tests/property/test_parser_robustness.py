@@ -12,6 +12,12 @@ Every parser entry point, plus the ``graph.json`` loader, is fed three kinds of 
 The parser may accept the input or reject it with a ``ParseError`` (the CLI's
 ``PARSE_ERROR``, exit 2). Any other exception is a traceback and exit 1 for the user,
 and fails the property.
+
+Random generation stays small, so ``test_adversarial_input_is_refused`` adds, for every
+entry point, the inputs it cannot reach cheaply and that each crashed something: nesting
+past the recursion limit, an integer over 4300 digits, an unpaired ``\\ud800`` escape and,
+for the EPSS CSV, a field over the csv module's 131072-character limit. Those must be
+refused, not accepted.
 """
 
 from __future__ import annotations
@@ -225,8 +231,17 @@ def _serialize(syntax: str, document: Any) -> bytes:
 
 
 def _csv_lines(seed: str) -> st.SearchStrategy[bytes]:
-    line = st.sampled_from(seed.splitlines()) | st.text(max_size=40)
-    return st.lists(line, max_size=6).map(lambda lines: "\n".join(lines).encode("utf-8"))
+    """The seed's header (after its optional ``#model_version`` line), then rows.
+
+    Rows are seed rows or comma-joined random fields. Starting with the header lets most
+    examples reach the row code; arbitrary text and bytes still cover a bad header.
+    """
+    comment, header, *rows = seed.splitlines()
+    prefix = st.sampled_from([[comment, header], [header]])
+    row = st.sampled_from(rows) | st.lists(st.text(max_size=12), max_size=4).map(",".join)
+    return st.tuples(prefix, st.lists(row, max_size=6)).map(
+        lambda parts: "\n".join(parts[0] + parts[1]).encode("utf-8")
+    )
 
 
 @cache
@@ -258,6 +273,74 @@ def test_parser_raises_only_appseckg_errors(case: Case, workdir: Path, data: st.
 
     # Accepting the input and rejecting it with an AppSecKgError are both fine.
     with contextlib.suppress(AppSecKgError):
+        case.parse(path)
+
+
+# ------------------------------------------------------------------ adversarial inputs
+
+# Random generation does not reach these cheaply: its documents stay a few levels deep,
+# its integers far below 4300 digits, its CSV fields short, and Hypothesis draws no
+# surrogates. Each still ended in a traceback somewhere after the malformed-input fix.
+_PLACEHOLDER = "UNPAIRED-SURROGATE-PLACEHOLDER"
+
+
+def _with_unpaired_surrogate(case: Case) -> bytes:
+    """The seed plus one extra field holding a lone ``\\ud800`` escape.
+
+    The field is unknown to every parser, so without a Unicode check the file is accepted
+    and the surrogate reaches whatever writes or prints it.
+    """
+    document = copy.deepcopy(case.seed())
+    target = (
+        document if isinstance(document, dict) else next(i for i in document if isinstance(i, dict))
+    )
+    target["x-note"] = _PLACEHOLDER
+    if case.syntax == "json":
+        return json.dumps(document).replace(_PLACEHOLDER, "\\ud800").encode("utf-8")
+    return _serialize("yaml", document).replace(_PLACEHOLDER.encode(), b'"\\ud800"')
+
+
+_DOCUMENT_KINDS = (
+    "nesting_past_the_recursion_limit",
+    "integer_over_4300_digits",
+    "unpaired_surrogate",
+)
+_CSV_KINDS = ("csv_row_field_over_limit", "csv_header_field_over_limit")
+
+
+def _adversarial(case: Case, kind: str) -> bytes:
+    json_syntax = case.syntax == "json"
+    if kind == "nesting_past_the_recursion_limit":
+        if json_syntax:
+            text = '{"x": ' + "[" * 100_000 + "]" * 100_000 + "}"
+        else:
+            # PyYAML's composer exhausts the default 1000-frame limit at about 330 levels;
+            # 600 keeps a margin, while every 1000 more levels costs ~1 s under coverage.
+            text = "x: " + "[" * 600 + "]" * 600 + "\n"
+    elif kind == "integer_over_4300_digits":
+        text = '{"x": ' + "1" * 5000 + "}" if json_syntax else "x: " + "1" * 5000 + "\n"
+    elif kind == "unpaired_surrogate":
+        return _with_unpaired_surrogate(case)
+    elif kind == "csv_row_field_over_limit":
+        text = "cve,epss,percentile\nCVE-2020-11023," + "0" * 200_000 + ",0.5\n"
+    else:
+        text = "cve,epss,percentile," + "h" * 200_000 + "\n"
+    return text.encode("utf-8")
+
+
+ADVERSARIAL = [
+    pytest.param(case, kind, id=f"{case.name}-{kind}")
+    for case in CASES
+    for kind in (_CSV_KINDS if case.syntax == "csv" else _DOCUMENT_KINDS)
+]
+
+
+@pytest.mark.parametrize(("case", "kind"), ADVERSARIAL)
+def test_adversarial_input_is_refused(case: Case, kind: str, workdir: Path) -> None:
+    path = workdir / case.file_name
+    path.write_bytes(_adversarial(case, kind))
+
+    with pytest.raises(AppSecKgError):
         case.parse(path)
 
 

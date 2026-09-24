@@ -6,7 +6,7 @@ Tracks delivered and planned milestones. This file is the source of truth for th
 
 ## Unreleased (on `main`, no tag yet)
 
-- [x] **P1-17** Property-based tests with `hypothesis`: the scoring algebra, parser robustness (every parser entry point and the `graph.json` loader raise only `AppSecKgError`, whatever the file holds) and scoring determinism with a pinned `now`, under reproducible `dev`/`ci` profiles.
+- [x] **P1-17** Property-based tests with `hypothesis`: the scoring algebra, parser robustness (every parser entry point and the `graph.json` loader, fed mutated real documents, arbitrary documents and bytes, and explicit adversarial inputs: nesting past the recursion limit, integers over 4300 digits, unpaired surrogate escapes, CSV fields over the csv limit; each file is accepted or refused with an `AppSecKgError`) and scoring determinism with a pinned `now`, under reproducible `dev`/`ci` profiles.
 - [x] **P2-05** *(partial)* `score --by owner|environment|exposure|criticality`. The `--by release` dimension from the original scope is **not** implemented and stays in the backlog below.
 - [x] `Sbom` entities emitted during ingest from CycloneDX and SPDX documents (first supply-chain entity kind to be actually populated).
 - [x] GitHub Actions bumped to the v6 majors on 2026-06-17 (`09ab5b4`).
