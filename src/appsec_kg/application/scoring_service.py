@@ -294,7 +294,7 @@ class ScoringService:
                     if key in seen_deps:
                         continue
                     seen_deps.add(key)
-                    suppressed, stmt = self.is_vex_suppressed(graph, vuln.id)
+                    suppressed, stmt = self._is_vex_suppressed(graph, vuln.id)
                     if suppressed and stmt is not None:
                         if vuln.id not in suppressed_seen:
                             suppressed_seen.add(vuln.id)
@@ -378,7 +378,7 @@ class ScoringService:
                         continue
                     if vuln.epss_score is None:
                         continue
-                    suppressed, _stmt = self.is_vex_suppressed(graph, vuln.id)
+                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id)
                     if suppressed:
                         continue
                     key = (dep.id, vuln.id)
@@ -449,7 +449,7 @@ class ScoringService:
                         continue
                     if not vuln.kev_listed or vuln.id in seen_vulns:
                         continue
-                    suppressed, _stmt = self.is_vex_suppressed(graph, vuln.id)
+                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id)
                     if suppressed:
                         continue
                     seen_vulns.add(vuln.id)
@@ -671,14 +671,9 @@ class ScoringService:
                 winning = stmt
         return winning
 
-    def is_vex_suppressed(
+    def _is_vex_suppressed(
         self, graph: SecurityGraph, vuln_id: str
     ) -> tuple[bool, VexStatement | None]:
-        """Whether the latest VEX statement on ``vuln_id`` clears it (`not_affected`/`fixed`).
-
-        Public because the gate's ``max_severity`` rule applies the same test to the
-        vulnerability a finding reports.
-        """
         stmt = self._winning_vex(graph, vuln_id)
         if stmt is None:
             return False, None

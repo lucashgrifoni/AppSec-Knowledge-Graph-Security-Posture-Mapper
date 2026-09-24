@@ -429,11 +429,11 @@ class GateService:
         cap = _SEVERITY_RANK[rule.severity]
         target_status = rule.finding_status or "open"
         breaches: list[Finding] = []
-        # Not counted, with the score's own tests: an active, unexpired exception on the
-        # finding (as for SCR-001/SCR-002), or a VEX statement that clears the
-        # vulnerability the finding reports (as for that vulnerability's penalties).
+        # Not counted, with the score's own test: an active, unexpired exception on the
+        # finding, as SCR-001/SCR-002 skip it. A VEX statement waives no finding, here or in
+        # the score: statements are matched by vulnerability id only, with no product scope,
+        # so one about another application would clear the same CVE in every application.
         excepted = 0
-        vex_suppressed = 0
         for finding in graph.nodes_by_kind(EntityKind.FINDING):
             if not isinstance(finding, Finding):
                 continue
@@ -443,11 +443,6 @@ class GateService:
                 continue
             if self._scoring.has_active_exception(graph, finding.id):
                 excepted += 1
-            elif (
-                finding.vulnerability_id
-                and self._scoring.is_vex_suppressed(graph, finding.vulnerability_id)[0]
-            ):
-                vex_suppressed += 1
             else:
                 breaches.append(finding)
         passed = not breaches
@@ -459,11 +454,8 @@ class GateService:
                 f"{len(breaches)} finding(s) above severity={rule.severity}; "
                 f"e.g. {sample.id} ({sample.severity.value})"
             )
-        if excepted or vex_suppressed:
-            detail += (
-                f"; not counted: {excepted} under an active exception, "
-                f"{vex_suppressed} cleared by VEX"
-            )
+        if excepted:
+            detail += f"; not counted: {excepted} under an active exception"
         return RuleResult(
             name=rule.name,
             rule_type=rule.type,
@@ -474,7 +466,6 @@ class GateService:
                 "status_filter": target_status,
                 "breaches": len(breaches),
                 "excepted": excepted,
-                "vex_suppressed": vex_suppressed,
             },
         )
 

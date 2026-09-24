@@ -18,11 +18,11 @@ Three ways the gate failed open are pinned here:
   ``GateNotEvaluatedError`` too.
 
 `max_severity` and `policy_coverage_min` had no test at all. They are covered here, and
-`max_severity` now applies the score's own waivers: a finding under an active, unexpired
-exception is not counted (as the score's `SCR-001` / `SCR-002` skip it), nor is a finding
-whose vulnerability the latest VEX statement marks `not_affected` or `fixed` (the test the
-score applies to that vulnerability). It used to count both, so the gate could block on a
-risk that had been formally accepted.
+`max_severity` now applies the score's own waiver: a finding under an active, unexpired
+exception is not counted, as the score's `SCR-001` / `SCR-002` skip it. It used to count it,
+so the gate could block on a risk that had been formally accepted. A VEX statement waives no
+finding, in the gate as in the score: statements are matched by vulnerability id only, so
+one about another product would clear the same CVE in every application.
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ from typer.testing import CliRunner
 from appsec_kg.application.gate_service import GateService, ingested_without_findings_source
 from appsec_kg.application.graph_service import GraphService
 from appsec_kg.application.ingest_service import IngestService
+from appsec_kg.application.scoring_service import ScoringService
 from appsec_kg.domain.entities import (
     Application,
     Control,
@@ -383,49 +384,111 @@ def test_max_severity_leaves_out_a_finding_under_an_active_exception(
     assert result.rules[0].evidence["excepted"] == (1 if passed else 0)
 
 
-@pytest.mark.parametrize(
-    ("state", "passed"),
-    [
-        (VexState.NOT_AFFECTED, True),
-        (VexState.FIXED, True),
-        (VexState.AFFECTED, False),
-        (VexState.UNDER_INVESTIGATION, False),
-    ],
-)
-def test_max_severity_leaves_out_a_finding_whose_vulnerability_vex_clears(
-    state: VexState, passed: bool
-) -> None:
-    """Same test as the score applies to a vulnerability: `not_affected` or `fixed`."""
+def _vex_on(
+    vuln_id: str, cve: str, state: VexState, *, target: str | None = None
+) -> tuple[Vulnerability, VexStatement, Relationship]:
     vuln = Vulnerability(
-        id="vuln:CVE-2024-0001",
-        name="CVE-2024-0001",
+        id=vuln_id,
+        name=cve,
         observed_at=NOW,
         provenance=PROV,
-        cve_id="CVE-2024-0001",
+        cve_id=cve,
         severity=Severity.HIGH,
     )
     statement = VexStatement(
-        id="vex:x",
-        name="vex:x",
+        id=f"vex:{cve}",
+        name=f"vex:{cve}",
         observed_at=NOW,
         provenance=PROV,
         state=state,
         issuer="vendor",
         issued_at=NOW,
-        affected_vulnerability_id="CVE-2024-0001",
+        affected_vulnerability_id=cve,
+        affected_target_id=target,
         statement_format="openvex",
     )
+    return vuln, statement, _edge(RelationshipType.VEX_AFFECTS_VULNERABILITY, statement.id, vuln_id)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [VexState.NOT_AFFECTED, VexState.FIXED, VexState.AFFECTED, VexState.UNDER_INVESTIGATION],
+)
+def test_max_severity_still_counts_a_finding_whose_vulnerability_vex_clears(
+    state: VexState,
+) -> None:
+    """VEX does not waive a finding, in the gate as in the score's `SCR-001` / `SCR-002`."""
+    vuln, statement, edge = _vex_on("vuln:CVE-2024-0001", "CVE-2024-0001", state)
     graph = _graph(
         _finding("finding:high", "high", vulnerability_id=vuln.id),
         vuln,
         statement,
-        edges=(_edge(RelationshipType.VEX_AFFECTS_VULNERABILITY, statement.id, vuln.id),),
+        edges=(edge,),
     )
 
     result = GateService().evaluate(graph, _cap("medium"))
 
-    assert result.passed is passed
-    assert result.rules[0].evidence["vex_suppressed"] == (1 if passed else 0)
+    assert result.passed is False
+    assert result.rules[0].evidence["breaches"] == 1
+
+
+@pytest.mark.parametrize("state", [VexState.NOT_AFFECTED, VexState.FIXED])
+def test_a_vex_statement_about_another_product_does_not_clear_the_gate(state: VexState) -> None:
+    """A statement scoped to `pkg:app/a` must not clear the same CVE found in app:b.
+
+    VEX statements are matched by vulnerability id only, with no product scope yet, so
+    waiving on them let one application's statement clear the CVE for every application.
+    """
+    vuln, statement, vex_edge = _vex_on(
+        "vuln:CVE-2024-9999", "CVE-2024-9999", state, target="pkg:app/a@1.0"
+    )
+    finding = _finding("finding:b", "critical", vulnerability_id=vuln.id)
+    graph = _graph(
+        _app("app:b"),
+        finding,
+        vuln,
+        statement,
+        edges=(vex_edge, _edge(RelationshipType.APP_HAS_FINDING, "app:b", finding.id)),
+    )
+
+    result = GateService().evaluate(graph, _cap("high"))
+
+    assert result.passed is False
+    assert result.rules[0].evidence["breaches"] == 1
+
+
+def test_max_severity_counts_the_findings_the_score_charges() -> None:
+    """The gate and the score's `SCR-001` agree on which open findings count."""
+    record, exception_edge = _excepted(ExceptionStatus.ACTIVE, None)
+    vuln, statement, vex_edge = _vex_on(
+        "vuln:CVE-2024-0001", "CVE-2024-0001", VexState.NOT_AFFECTED
+    )
+    findings = [
+        _finding("finding:high", "critical"),  # the one the exception covers
+        _finding("finding:vex", "critical", vulnerability_id=vuln.id),
+        _finding("finding:plain", "critical"),
+    ]
+    graph = _graph(
+        _app("app:a"),
+        *findings,
+        record,
+        vuln,
+        statement,
+        edges=(
+            exception_edge,
+            vex_edge,
+            *(_edge(RelationshipType.APP_HAS_FINDING, "app:a", f.id) for f in findings),
+        ),
+    )
+
+    gate = GateService().evaluate(graph, _cap("high")).rules[0]
+    [score] = ScoringService(now=NOW).score_applications(graph)
+    charged = {f.related_entity_id for f in score.negative_factors if f.rule_id == "SCR-001"}
+
+    assert charged == {"finding:vex", "finding:plain"}
+    assert gate.evidence["breaches"] == len(charged)
+    assert gate.evidence["excepted"] == 1
+    assert set(gate.evidence) == {"severity_cap", "status_filter", "breaches", "excepted"}
 
 
 # --------------------------------------------- max_severity with no findings source
