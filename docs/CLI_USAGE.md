@@ -185,7 +185,7 @@ The policy holds four rule types; `examples/gate.demo.yaml` uses two of them.
 | --- | --- | --- |
 | `query_max` | the catalog query `query` returns more than `max_rows` rows (default 0) | `filter` keeps only the rows whose columns hold the given values. Every `filter` key must be a column of the query, or the policy is a `GATE_ERROR` (exit 2); `appsec-kg query <graph> <name> --format json` lists the columns. Values compare as text, ignoring case: `critical` matches `Critical`, and a boolean column matches `true` or `false`. |
 | `min_score` | an application scores below `threshold` | Needs at least one application. |
-| `max_severity` | a finding in status `finding_status` (default `open`) has a severity above `severity` | A finding at exactly `severity` passes. |
+| `max_severity` | a finding in status `finding_status` (default `open`) has a severity above `severity` | A finding at exactly `severity` passes. Two kinds of finding are not counted, by the same tests the score uses: one covered by an active exception that has not expired, and one whose vulnerability the latest VEX statement marks `not_affected` or `fixed`. `--format json` reports how many were left out as `excepted` and `vex_suppressed`. A VEX statement is matched by vulnerability id only, so it clears that vulnerability for every application. |
 | `policy_coverage_min` | fewer than `min_coverage_pct` percent of applications have an enforced control of `control_family` | `control_family` is compared ignoring case. Needs at least one application. |
 
 **The gate fails closed.** If the graph has no entities, or the policy declares no rules, every

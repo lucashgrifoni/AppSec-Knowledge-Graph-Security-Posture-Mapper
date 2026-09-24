@@ -359,12 +359,26 @@ class GateService:
         cap = _SEVERITY_RANK[rule.severity]
         target_status = rule.finding_status or "open"
         breaches: list[Finding] = []
+        # Not counted, with the score's own tests: an active, unexpired exception on the
+        # finding (as for SCR-001/SCR-002), or a VEX statement that clears the
+        # vulnerability the finding reports (as for that vulnerability's penalties).
+        excepted = 0
+        vex_suppressed = 0
         for finding in graph.nodes_by_kind(EntityKind.FINDING):
             if not isinstance(finding, Finding):
                 continue
             if target_status and finding.finding_status is not FindingStatus(target_status):
                 continue
-            if _SEVERITY_RANK[finding.severity.value] > cap:
+            if _SEVERITY_RANK[finding.severity.value] <= cap:
+                continue
+            if self._scoring.has_active_exception(graph, finding.id):
+                excepted += 1
+            elif (
+                finding.vulnerability_id
+                and self._scoring.is_vex_suppressed(graph, finding.vulnerability_id)[0]
+            ):
+                vex_suppressed += 1
+            else:
                 breaches.append(finding)
         passed = not breaches
         if passed:
@@ -375,6 +389,11 @@ class GateService:
                 f"{len(breaches)} finding(s) above severity={rule.severity}; "
                 f"e.g. {sample.id} ({sample.severity.value})"
             )
+        if excepted or vex_suppressed:
+            detail += (
+                f"; not counted: {excepted} under an active exception, "
+                f"{vex_suppressed} cleared by VEX"
+            )
         return RuleResult(
             name=rule.name,
             rule_type=rule.type,
@@ -384,6 +403,8 @@ class GateService:
                 "severity_cap": rule.severity,
                 "status_filter": target_status,
                 "breaches": len(breaches),
+                "excepted": excepted,
+                "vex_suppressed": vex_suppressed,
             },
         )
 

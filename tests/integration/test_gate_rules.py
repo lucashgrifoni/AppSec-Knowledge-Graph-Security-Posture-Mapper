@@ -12,6 +12,13 @@ Two ways the gate failed open are pinned here:
   exited 0: a missing `catalog/applications.yaml` turned the gate green. Both rules now
   raise ``GateNotEvaluatedError`` (exit 3) unless the caller opts in with ``allow_empty``
   (``--allow-empty-graph``).
+
+`max_severity` and `policy_coverage_min` had no test at all. They are covered here, and
+`max_severity` now applies the score's own waivers: a finding under an active, unexpired
+exception is not counted (as the score's `SCR-001` / `SCR-002` skip it), nor is a finding
+whose vulnerability the latest VEX statement marks `not_affected` or `fixed` (the test the
+score applies to that vulnerability). It used to count both, so the gate could block on a
+risk that had been formally accepted.
 """
 
 from __future__ import annotations
@@ -27,9 +34,24 @@ from typer.testing import CliRunner
 from appsec_kg.application.gate_service import GateService
 from appsec_kg.application.graph_service import GraphService
 from appsec_kg.application.ingest_service import IngestService
-from appsec_kg.domain.entities import Finding, Provenance
-from appsec_kg.domain.enums import FindingStatus, Severity
+from appsec_kg.domain.entities import (
+    Application,
+    Control,
+    ExceptionRecord,
+    Finding,
+    Provenance,
+    VexStatement,
+    Vulnerability,
+)
+from appsec_kg.domain.enums import (
+    ExceptionStatus,
+    FindingStatus,
+    RelationshipType,
+    Severity,
+    VexState,
+)
 from appsec_kg.domain.gate_policy import GatePolicy
+from appsec_kg.domain.relationships import Relationship, make_edge
 from appsec_kg.errors import GateError, GateNotEvaluatedError
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
 from appsec_kg.presentation.cli import app
@@ -66,10 +88,32 @@ def _finding(
     )
 
 
-def _graph(*entities: Any) -> SecurityGraph:
+def _app(app_id: str) -> Application:
+    return Application(id=app_id, name=app_id, observed_at=NOW, provenance=PROV)
+
+
+def _control(control_id: str, family: str, covers: list[str], *, enforced: bool = True) -> Control:
+    return Control(
+        id=control_id,
+        name=control_id,
+        observed_at=NOW,
+        provenance=PROV,
+        control_family=family,
+        enforced=enforced,
+        covers_application_ids=covers,
+    )
+
+
+def _edge(rel_type: RelationshipType, source_id: str, target_id: str) -> Relationship:
+    return make_edge(rel_type, source_id, target_id, observed_at=NOW, provenance=PROV)
+
+
+def _graph(*entities: Any, edges: tuple[Relationship, ...] = ()) -> SecurityGraph:
     graph = SecurityGraph()
     for entity in entities:
         graph.add_entity(entity)
+    for edge in edges:
+        graph.add_relationship(edge)
     return graph
 
 
@@ -244,3 +288,194 @@ def test_cli_gate_on_a_graph_without_applications_exits_3(tmp_path: Path) -> Non
     assert "GATE_NOT_EVALUATED" in refused.output
     assert "minimum-application-score" in refused.output
     assert opted_in.exit_code == 0, opted_in.output
+
+
+# ------------------------------------------------------------------ max_severity
+
+
+def _cap(severity: str = "medium", **extra: str) -> GatePolicy:
+    return _policy({"name": "cap", "type": "max_severity", "severity": severity, **extra})
+
+
+def test_max_severity_passes_when_no_finding_is_above_the_cap() -> None:
+    graph = _graph(_finding("finding:low", "low"), _finding("finding:medium", "medium"))
+
+    result = GateService().evaluate(graph, _cap("medium"))
+
+    assert result.passed is True
+    assert result.rules[0].evidence["breaches"] == 0
+
+
+def test_max_severity_fails_on_a_finding_above_the_cap() -> None:
+    graph = _graph(_finding("finding:medium", "medium"), _finding("finding:high", "high"))
+
+    result = GateService().evaluate(graph, _cap("medium"))
+
+    assert result.passed is False
+    assert result.rules[0].evidence["breaches"] == 1
+    assert "finding:high" in result.rules[0].detail
+
+
+@pytest.mark.parametrize(
+    ("finding_status", "rule_status", "passed"),
+    [
+        (FindingStatus.OPEN, None, False),
+        (FindingStatus.TRIAGED, None, True),
+        (FindingStatus.RESOLVED, None, True),
+        (FindingStatus.TRIAGED, "triaged", False),
+        (FindingStatus.OPEN, "triaged", True),
+        (FindingStatus.IN_PROGRESS, "in_progress", False),
+    ],
+)
+def test_max_severity_counts_only_findings_in_the_configured_status(
+    finding_status: FindingStatus, rule_status: str | None, passed: bool
+) -> None:
+    """`finding_status` defaults to `open`; a finding in any other status is not counted."""
+    graph = _graph(_finding("finding:high", "high", status=finding_status))
+    extra = {"finding_status": rule_status} if rule_status else {}
+
+    result = GateService().evaluate(graph, _cap("medium", **extra))
+
+    assert result.passed is passed
+
+
+def _excepted(
+    status: ExceptionStatus, expires_at: datetime | None
+) -> tuple[ExceptionRecord, Relationship]:
+    record = ExceptionRecord(
+        id="exception:x",
+        name="exception:x",
+        observed_at=NOW,
+        provenance=PROV,
+        exception_status=status,
+        expires_at=expires_at,
+        finding_ids=["finding:high"],
+    )
+    return record, _edge(RelationshipType.EXCEPTION_COVERS_FINDING, record.id, "finding:high")
+
+
+@pytest.mark.parametrize(
+    ("status", "expires_at", "passed"),
+    [
+        (ExceptionStatus.ACTIVE, None, True),
+        (ExceptionStatus.ACTIVE, datetime(2999, 1, 1, tzinfo=UTC), True),
+        (ExceptionStatus.ACTIVE, datetime(2020, 1, 1, tzinfo=UTC), False),
+        (ExceptionStatus.EXPIRED, None, False),
+        (ExceptionStatus.REVOKED, None, False),
+    ],
+    ids=["active", "active-until-2999", "active-but-past-expiry", "expired", "revoked"],
+)
+def test_max_severity_leaves_out_a_finding_under_an_active_exception(
+    status: ExceptionStatus, expires_at: datetime | None, passed: bool
+) -> None:
+    """Same test as the score's `SCR-001` / `SCR-002`: active status and not yet expired."""
+    record, edge = _excepted(status, expires_at)
+    graph = _graph(_finding("finding:high", "high"), record, edges=(edge,))
+
+    result = GateService().evaluate(graph, _cap("medium"))
+
+    assert result.passed is passed
+    assert result.rules[0].evidence["excepted"] == (1 if passed else 0)
+
+
+@pytest.mark.parametrize(
+    ("state", "passed"),
+    [
+        (VexState.NOT_AFFECTED, True),
+        (VexState.FIXED, True),
+        (VexState.AFFECTED, False),
+        (VexState.UNDER_INVESTIGATION, False),
+    ],
+)
+def test_max_severity_leaves_out_a_finding_whose_vulnerability_vex_clears(
+    state: VexState, passed: bool
+) -> None:
+    """Same test as the score applies to a vulnerability: `not_affected` or `fixed`."""
+    vuln = Vulnerability(
+        id="vuln:CVE-2024-0001",
+        name="CVE-2024-0001",
+        observed_at=NOW,
+        provenance=PROV,
+        cve_id="CVE-2024-0001",
+        severity=Severity.HIGH,
+    )
+    statement = VexStatement(
+        id="vex:x",
+        name="vex:x",
+        observed_at=NOW,
+        provenance=PROV,
+        state=state,
+        issuer="vendor",
+        issued_at=NOW,
+        affected_vulnerability_id="CVE-2024-0001",
+        statement_format="openvex",
+    )
+    graph = _graph(
+        _finding("finding:high", "high", vulnerability_id=vuln.id),
+        vuln,
+        statement,
+        edges=(_edge(RelationshipType.VEX_AFFECTS_VULNERABILITY, statement.id, vuln.id),),
+    )
+
+    result = GateService().evaluate(graph, _cap("medium"))
+
+    assert result.passed is passed
+    assert result.rules[0].evidence["vex_suppressed"] == (1 if passed else 0)
+
+
+# ------------------------------------------------------------------ policy_coverage_min
+
+
+def _coverage(family: str, min_pct: int) -> GatePolicy:
+    return _policy(
+        {
+            "name": "coverage",
+            "type": "policy_coverage_min",
+            "control_family": family,
+            "min_coverage_pct": min_pct,
+        }
+    )
+
+
+def test_policy_coverage_min_passes_when_every_application_is_covered() -> None:
+    graph = _graph(_app("app:a"), _app("app:b"), _control("c:sast", "SAST", ["app:a", "app:b"]))
+
+    result = GateService().evaluate(graph, _coverage("SAST", 100))
+
+    assert result.passed is True
+    assert result.rules[0].evidence["coverage_pct"] == 100
+
+
+@pytest.mark.parametrize(("min_pct", "passed"), [(100, False), (51, False), (50, True)])
+def test_policy_coverage_min_compares_the_covered_share_with_the_minimum(
+    min_pct: int, passed: bool
+) -> None:
+    graph = _graph(_app("app:a"), _app("app:b"), _control("c:sast", "SAST", ["app:a"]))
+
+    result = GateService().evaluate(graph, _coverage("SAST", min_pct))
+
+    assert result.passed is passed
+    assert result.rules[0].evidence["coverage_pct"] == 50
+    assert "1/2" in result.rules[0].detail
+
+
+@pytest.mark.parametrize("family", ["SAST", "sast", "Sast"])
+def test_policy_coverage_min_compares_the_family_ignoring_case(family: str) -> None:
+    graph = _graph(_app("app:a"), _control("c:sast", "SAST", ["app:a"]))
+
+    assert GateService().evaluate(graph, _coverage(family, 100)).passed is True
+
+
+def test_policy_coverage_min_ignores_a_control_that_is_not_enforced() -> None:
+    graph = _graph(_app("app:a"), _control("c:sast", "SAST", ["app:a"], enforced=False))
+
+    result = GateService().evaluate(graph, _coverage("SAST", 100))
+
+    assert result.passed is False
+    assert result.rules[0].evidence["coverage_pct"] == 0
+
+
+def test_policy_coverage_min_ignores_a_control_of_another_family() -> None:
+    graph = _graph(_app("app:a"), _control("c:sca", "SCA", ["app:a"]))
+
+    assert GateService().evaluate(graph, _coverage("SAST", 100)).passed is False
