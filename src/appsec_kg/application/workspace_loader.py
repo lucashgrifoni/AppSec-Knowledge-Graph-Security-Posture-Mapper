@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 
 from appsec_kg.application.parse_result import ParsedBundle, ValidationIssue
 from appsec_kg.application.workspace import WorkspaceLayout
+from appsec_kg.domain.entities import Artifact, Sbom
 from appsec_kg.domain.enums import RelationshipType
 from appsec_kg.domain.relationships import make_edge
 from appsec_kg.infrastructure.parsers.catalog_parser import (
@@ -147,6 +148,46 @@ class WorkspaceLoader:
                 )
             )
 
+    def _record_sbom(
+        self,
+        bundle: ParsedBundle,
+        sbom: Sbom,
+        artifact: Artifact | None,
+        *,
+        source_path: str,
+    ) -> None:
+        """Add an SBOM document to the bundle, making a dropped duplicate visible.
+
+        Two documents that resolve to the same id used to be silently deduplicated while
+        `graph.json` metadata still counted both, so the artifact positively asserted
+        coverage the graph did not have.
+        """
+        if any(existing.id == sbom.id for existing in bundle.sbom_documents):
+            bundle.issues.append(
+                ValidationIssue(
+                    level="warning",
+                    code="sbom-duplicate-id",
+                    message=(
+                        f"another SBOM document already produced id {sbom.id!r}; "
+                        "this document is not added to the graph."
+                    ),
+                    source_path=source_path,
+                    entity_id=sbom.id,
+                )
+            )
+            return
+        bundle.sbom_documents.append(sbom)
+        if artifact is not None:
+            bundle.relationships.append(
+                make_edge(
+                    RelationshipType.SBOM_DESCRIBES_ARTIFACT,
+                    sbom.id,
+                    artifact.id,
+                    observed_at=self._now,
+                    provenance=sbom.provenance,
+                )
+            )
+
     def _load_sboms(self, layout: WorkspaceLayout, bundle: ParsedBundle) -> None:
         seen_dep_ids: set[str] = {d.id for d in bundle.dependencies}
         seen_vuln_ids: set[str] = {v.id for v in bundle.vulnerabilities}
@@ -161,20 +202,38 @@ class WorkspaceLoader:
                 ingested_at=self._now,
                 source_path=layout.relative(sbom_path),
             )
-            if result.artifact is None:
-                continue
-            bundle.artifacts.append(result.artifact)
+            relative_path = layout.relative(sbom_path)
             if result.sbom is not None:
-                bundle.sbom_documents.append(result.sbom)
-                bundle.relationships.append(
-                    make_edge(
-                        RelationshipType.SBOM_DESCRIBES_ARTIFACT,
-                        result.sbom.id,
-                        result.artifact.id,
-                        observed_at=self._now,
-                        provenance=result.sbom.provenance,
+                self._record_sbom(bundle, result.sbom, result.artifact, source_path=relative_path)
+            if result.artifact is None:
+                # `metadata.component` is optional in CycloneDX and routinely omitted by
+                # container and OS-package scanners. Skipping the whole document dropped
+                # every component it declared, so the dependency inventory silently
+                # shrank and the application scored better than reality. Keep the
+                # inventory; only the artifact and its edges are unavailable.
+                bundle.issues.append(
+                    ValidationIssue(
+                        level="warning",
+                        code="sbom-no-metadata-component",
+                        message=(
+                            "CycloneDX document declares no metadata.component, so its "
+                            "components cannot be tied to an artifact; the "
+                            f"{len(result.dependencies)} component(s) are still ingested."
+                        ),
+                        source_path=relative_path,
+                        entity_id=result.sbom.id if result.sbom is not None else None,
                     )
                 )
+                for dep in result.dependencies:
+                    if dep.id not in seen_dep_ids:
+                        bundle.dependencies.append(dep)
+                        seen_dep_ids.add(dep.id)
+                for vuln in result.vulnerabilities:
+                    if vuln.id not in seen_vuln_ids:
+                        bundle.vulnerabilities.append(vuln)
+                        seen_vuln_ids.add(vuln.id)
+                continue
+            bundle.artifacts.append(result.artifact)
             for dep in result.dependencies:
                 if dep.id not in seen_dep_ids:
                     bundle.dependencies.append(dep)
@@ -231,20 +290,16 @@ class WorkspaceLoader:
                 ingested_at=self._now,
                 source_path=layout.relative(spdx_path),
             )
+            if result.sbom is not None:
+                self._record_sbom(
+                    bundle,
+                    result.sbom,
+                    result.artifact,
+                    source_path=layout.relative(spdx_path),
+                )
             if result.artifact is None:
                 continue
             bundle.artifacts.append(result.artifact)
-            if result.sbom is not None:
-                bundle.sbom_documents.append(result.sbom)
-                bundle.relationships.append(
-                    make_edge(
-                        RelationshipType.SBOM_DESCRIBES_ARTIFACT,
-                        result.sbom.id,
-                        result.artifact.id,
-                        observed_at=self._now,
-                        provenance=result.sbom.provenance,
-                    )
-                )
             for dep in result.dependencies:
                 if dep.id not in seen_dep_ids:
                     bundle.dependencies.append(dep)

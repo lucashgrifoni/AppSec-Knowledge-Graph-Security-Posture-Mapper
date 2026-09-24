@@ -44,7 +44,7 @@ Grouped by subgraph:
 - `Advisory` - security advisory (GHSA/RHSA/JVN); aggregator pointing at vulnerabilities.
 - `Exploit` - public proof-of-exploit (Exploit-DB/Metasploit); `weaponized?`.
 
-> **Emission status.** `Sbom` is emitted during ingest from every CycloneDX/SPDX document (one `Sbom` per file, linked to its `Artifact` via `SBOM_DESCRIBES_ARTIFACT`). `Image`, `Layer`, `Registry`, `Attestation`, `Advisory` and `Exploit` are modeled and schema-published but **not yet emitted by any built-in parser** - they are reserved for plugins and future ingestion paths.
+> **Emission status.** `Sbom` is emitted during ingest from every CycloneDX/SPDX document — one `Sbom` per file, with `id` derived from the file name (`sbom:cyclonedx:<file>` / `sbom:spdx:<file>`) so that two documents describing the same component do not collide. When the document identifies the artifact it describes, the `Sbom` carries `artifact_id` and is linked via `SBOM_DESCRIBES_ARTIFACT`. `metadata.component` is optional in CycloneDX and is routinely omitted by container and OS-package scanners: such a document still contributes its components and still produces an `Sbom`, but with no artifact to bind to it has no `artifact_id` and no edge, and ingest raises a `sbom-no-metadata-component` warning naming the file. `Image`, `Layer`, `Registry`, `Attestation`, `Advisory` and `Exploit` are modeled and schema-published but **not yet emitted by any built-in parser** - they are reserved for plugins and future ingestion paths.
 
 ### Risk
 - `Dependency` - third-party package; `package_name`, `version`, `ecosystem`, `purl?`, `direct`.

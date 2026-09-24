@@ -134,13 +134,17 @@ def parse_spdx(
             )
         )
 
+    # Keyed on the file, like the CycloneDX side: `documentNamespace` is not guaranteed
+    # unique across the documents a workspace collects, and the `f"spdx:{path.stem}"`
+    # fallback produced a doubled segment (`sbom:spdx:spdx:<stem>`).
     sbom = Sbom(
-        id=f"sbom:spdx:{doc_id}",
+        id=f"sbom:spdx:{path.name}",
         name=f"SBOM {name} (SPDX)",
         observed_at=ingested_at,
         sbom_format="spdx",
         spec_version=str(version),
         document_digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+        artifact_id=artifact.id if artifact is not None else None,
         component_count=len(dependencies),
         provenance=provenance,
     )

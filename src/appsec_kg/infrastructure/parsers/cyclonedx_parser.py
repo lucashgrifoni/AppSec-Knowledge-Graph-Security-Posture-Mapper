@@ -178,19 +178,23 @@ def parse_cyclonedx(
             if dep_id:
                 dep_to_vulns.setdefault(dep_id, []).append(vulnerability.id)
 
-    sbom: Sbom | None = None
-    if artifact is not None:
-        spec_version = document.get("specVersion")
-        sbom = Sbom(
-            id=f"sbom:cyclonedx:{component.get('bom-ref') or component.get('name') or path.stem}",
-            name=f"SBOM {component.get('name') or path.stem} (CycloneDX)",
-            observed_at=ingested_at,
-            sbom_format="cyclonedx",
-            spec_version=str(spec_version) if spec_version is not None else None,
-            document_digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
-            component_count=len(dependencies),
-            provenance=provenance,
-        )
+    # Key the Sbom on the *document*, not on `metadata.component`. Two SBOMs describing
+    # the same component - one per release or per environment, the normal way this tool
+    # is fed - used to collide on the same id, so one was silently dropped while the
+    # graph metadata still counted both. The file name is unique within the workspace
+    # and stable across runs, which `document_digest` would not be.
+    spec_version = document.get("specVersion")
+    sbom = Sbom(
+        id=f"sbom:cyclonedx:{path.name}",
+        name=f"SBOM {component.get('name') or path.stem} (CycloneDX)",
+        observed_at=ingested_at,
+        sbom_format="cyclonedx",
+        spec_version=str(spec_version) if spec_version is not None else None,
+        document_digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+        artifact_id=artifact.id if artifact is not None else None,
+        component_count=len(dependencies),
+        provenance=provenance,
+    )
 
     return CycloneDXResult(
         artifact=artifact,
