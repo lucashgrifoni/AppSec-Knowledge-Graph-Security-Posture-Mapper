@@ -238,6 +238,11 @@ the EPSS/KEV/OpenCRE feeds, `graph.json` and the gate policy.
   refused. Windows PowerShell 5.1 writes UTF-16 when output is redirected with `>`.
 - YAML aliases (`*name`) are refused: a few hundred bytes of nested aliases can expand into
   billions of values. An anchor (`&name`) that nothing refers to is still accepted.
+- The boolean fields `enforced` (controls) and `has_sbom`, `has_code_scanning`,
+  `has_secret_scanning` (pipelines) take an unquoted `true` or `false` (YAML 1.1 also reads an
+  unquoted `yes`/`no`/`on`/`off` as a boolean). A quoted `"false"`, a number or `null` is
+  refused instead of guessed at. Leaving the field out keeps its default: `enforced` is `true`,
+  the pipeline flags are `false`.
 - A file with the wrong shape (a list where a mapping belongs, a number where a string
   belongs, a node without `kind`) is a `PARSE_ERROR`, exit 2, naming the file and, where
   known, the entry (`applications[3]`, `runs[0].results[2]`, `nodes[12]`). For the gate

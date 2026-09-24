@@ -1,6 +1,6 @@
-"""Malformed or hostile input ends in a ParseError, never in a traceback.
+"""Malformed, hostile or loosely typed input ends in a ParseError, never in a traceback.
 
-Two defect classes are pinned here:
+Three defect classes are pinned here:
 
 * **Parsers crashed on wrong shapes.** A SARIF root that is a list, a run that is a
   string, a CycloneDX root that is a list, catalog ``labels`` given as a list, a numeric
@@ -9,6 +9,8 @@ Two defect classes are pinned here:
   not catch, so it printed a traceback and exited 1, the code CI reads as "violation".
 * **YAML aliases and unbounded input.** 526 bytes of nested aliases expanded into an
   error message of 226 MB and minutes of CPU; nothing bounded the size of a file read.
+* **Silent boolean coercion.** ``bool("false")`` is ``True``, so ``enforced: "false"``
+  switched a control on and ``has_sbom: "false"`` removed the missing-SBOM penalty.
 """
 
 from __future__ import annotations
@@ -25,8 +27,10 @@ from appsec_kg.application.graph_service import GraphService
 from appsec_kg.errors import GateError, ParseError
 from appsec_kg.infrastructure.parsers import _common
 from appsec_kg.infrastructure.parsers.catalog_parser import parse_applications
+from appsec_kg.infrastructure.parsers.controls_parser import parse_controls
 from appsec_kg.infrastructure.parsers.cyclonedx_parser import parse_cyclonedx
 from appsec_kg.infrastructure.parsers.kev_parser import load_kev_feed
+from appsec_kg.infrastructure.parsers.pipeline_parser import parse_pipelines
 from appsec_kg.infrastructure.parsers.sarif_parser import parse_sarif
 
 NOW = datetime(2026, 4, 24, tzinfo=UTC)
@@ -34,6 +38,23 @@ KW: dict[str, Any] = {"ingested_at": NOW, "source_path": "x"}
 
 APPLICATION = (
     "applications:\n  - id: {id}\n    name: App\n    observed_at: '2026-04-01T00:00:00Z'\n{extra}"
+)
+CONTROL = (
+    "controls:\n"
+    "  - id: ctrl:a\n"
+    "    name: Control A\n"
+    "    observed_at: '2026-04-01T00:00:00Z'\n"
+    "    control_family: sast\n"
+    "{extra}"
+)
+PIPELINE = (
+    "pipelines:\n"
+    "  - id: pipe:a\n"
+    "    name: Pipeline A\n"
+    "    observed_at: '2026-04-01T00:00:00Z'\n"
+    "    repository_id: repo:a\n"
+    "    platform: github-actions\n"
+    "{extra}"
 )
 
 
@@ -219,3 +240,58 @@ def test_file_over_the_size_limit_is_refused(
 
     with pytest.raises(ParseError, match="size limit"):
         parse(path)
+
+
+# ---------------------------------------------------------- strict booleans (H-09)
+
+
+@pytest.mark.parametrize("value", ['"false"', '"no"', "0", "1", "null"])
+def test_control_enforced_accepts_only_a_native_boolean(tmp_path: Path, value: str) -> None:
+    path = _write(tmp_path / "controls.yaml", CONTROL.format(extra=f"    enforced: {value}\n"))
+
+    with pytest.raises(ParseError, match=r"controls\[0\]\.enforced"):
+        parse_controls(path, **KW)
+
+
+@pytest.mark.parametrize("field", ["has_sbom", "has_code_scanning", "has_secret_scanning"])
+@pytest.mark.parametrize("value", ['"false"', '"no"', "0"])
+def test_pipeline_flags_accept_only_a_native_boolean(
+    tmp_path: Path, field: str, value: str
+) -> None:
+    path = _write(tmp_path / "pipelines.yaml", PIPELINE.format(extra=f"    {field}: {value}\n"))
+
+    with pytest.raises(ParseError, match=rf"pipelines\[0\]\.{field}"):
+        parse_pipelines(path, **KW)
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ("", True),
+        ("    enforced: true\n", True),
+        ("    enforced: false\n", False),
+        # YAML 1.1, which PyYAML implements, reads a bare `no` as the boolean false.
+        ("    enforced: no\n", False),
+    ],
+)
+def test_control_enforced_native_booleans_and_default(
+    tmp_path: Path, extra: str, expected: bool
+) -> None:
+    path = _write(tmp_path / "controls.yaml", CONTROL.format(extra=extra))
+
+    assert parse_controls(path, **KW)[0].enforced is expected
+
+
+def test_pipeline_flags_native_booleans_and_default(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path / "pipelines.yaml",
+        PIPELINE.format(extra="    has_sbom: true\n    has_code_scanning: false\n"),
+    )
+
+    pipeline = parse_pipelines(path, **KW)[0]
+
+    assert (pipeline.has_sbom, pipeline.has_code_scanning, pipeline.has_secret_scanning) == (
+        True,
+        False,
+        False,
+    )

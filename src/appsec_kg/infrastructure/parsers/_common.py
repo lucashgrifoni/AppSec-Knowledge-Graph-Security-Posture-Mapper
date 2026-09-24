@@ -28,6 +28,7 @@ __all__ = [
     "input_errors_as_parse_error",
     "load_yaml",
     "make_provenance",
+    "parse_bool",
     "parse_datetime",
     "parse_optional_datetime",
     "parser_entrypoint",
@@ -188,6 +189,22 @@ def safe_load_yaml(text: str) -> Any:
         return loader.get_single_data()
     finally:
         loader.dispose()
+
+
+def parse_bool(entry: Mapping[str, Any], key: str, default: bool, path: Path, where: str) -> bool:
+    """Read a boolean field, accepting only a native YAML ``true`` / ``false``.
+
+    ``bool("false")`` is ``True``, so a quoted ``"false"`` used to switch the flag on.
+    An absent key takes ``default``; any value that is not a boolean is a ParseError.
+    """
+    if key not in entry:
+        return default
+    value = entry[key]
+    if isinstance(value, bool):
+        return value
+    raise ParseError(
+        f"{path}: {where}.{key} must be true or false (unquoted), got {short_repr(value)}"
+    )
 
 
 _FINGERPRINT_PRIORITY_KEYS = ("primaryLocationLineHash", "contextRegionHash")

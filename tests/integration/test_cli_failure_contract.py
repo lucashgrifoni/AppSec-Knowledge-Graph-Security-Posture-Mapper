@@ -174,6 +174,11 @@ def test_malformed_graph_is_a_parse_error_for_every_graph_command(tmp_path: Path
             "    observed_at: '2026-01-01T00:00:00Z'\n    labels: [x, y]\n",
         ),
         (
+            "controls/controls.yaml",
+            "controls:\n  - id: c\n    name: C\n    observed_at: '2026-01-01T00:00:00Z'\n"
+            '    control_family: sast\n    enforced: "false"\n',
+        ),
+        (
             "catalog/owners.yaml",
             "base: &owner {id: o, name: O, team: t, observed_at: '2026-01-01T00:00:00Z'}\n"
             "owners: [*owner]\n",
