@@ -55,6 +55,10 @@ from appsec_kg.observability import get_logger
 
 _logger = get_logger("workspace_loader")
 
+# Issue code for a workspace with no findings file at all. `gate` reads it back from
+# graph.json metadata.issues, so the two sides share this one spelling.
+NO_FINDINGS_SOURCES = "no-findings-sources"
+
 
 class WorkspaceLoader:
     """Read every supported file format from a workspace into a ParsedBundle."""
@@ -472,8 +476,8 @@ class WorkspaceLoader:
         """Say so when no file could have produced a Finding.
 
         Zero findings from a scanner that ran is a clean result; zero findings because the
-        findings artifact never reached the workspace looks identical in the graph, and a
-        `max_severity` gate passes on both.
+        findings artifact never reached the workspace looks identical in the graph. `gate`
+        reads this warning back from graph.json and refuses to evaluate `max_severity`.
         """
         sources = (
             layout.sarif_files()
@@ -487,11 +491,11 @@ class WorkspaceLoader:
         bundle.issues.append(
             ValidationIssue(
                 level="warning",
-                code="no-findings-sources",
+                code=NO_FINDINGS_SOURCES,
                 message=(
                     "No findings source found (*.sarif, *.trivy.json, *.grype.json, "
                     "*.gitleaks.json, *.dependabot.json): the graph will hold no finding, "
-                    "which a max_severity gate cannot tell apart from a clean scan"
+                    "and a max_severity gate rule on it will exit 3 instead of passing"
                 ),
                 source_path=layout.relative(layout.findings_dir),
             )

@@ -14,6 +14,7 @@ from pydantic import ValidationError as PydanticValidationError
 from appsec_kg import __version__
 from appsec_kg.application.query_service import QueryService
 from appsec_kg.application.scoring_service import ScoringService
+from appsec_kg.application.workspace_loader import NO_FINDINGS_SOURCES
 from appsec_kg.domain.entities import Control, Finding
 from appsec_kg.domain.enums import EntityKind, FindingStatus
 from appsec_kg.domain.gate_policy import GatePolicy, GateRule
@@ -268,6 +269,7 @@ class GateService:
         policy: GatePolicy,
         *,
         allow_empty: bool = False,
+        no_findings_source: bool = False,
     ) -> GateResult:
         """Evaluate ``policy`` against ``graph``.
 
@@ -276,8 +278,11 @@ class GateService:
         policy with no rules would otherwise satisfy every rule vacuously and exit 0,
         so CI would read "nothing was checked" as "everything passed". The same holds
         per rule: ``min_score`` and ``policy_coverage_min`` measure applications, so on a
-        graph with none they raise instead of passing. Pass ``allow_empty=True`` to opt
-        into the old vacuous-pass behaviour.
+        graph with none they raise instead of passing, and ``max_severity`` counts
+        findings, so it raises when ``no_findings_source`` says the graph was ingested
+        from a workspace with no findings file (see
+        :func:`ingested_without_findings_source`). Pass ``allow_empty=True`` to opt into
+        the old vacuous-pass behaviour.
         """
         if not allow_empty:
             if not graph.entities:
@@ -301,7 +306,11 @@ class GateService:
 
         rule_results: list[RuleResult] = []
         for rule in policy.rules:
-            rule_results.append(self._evaluate_rule(graph, rule, allow_empty=allow_empty))
+            rule_results.append(
+                self._evaluate_rule(
+                    graph, rule, allow_empty=allow_empty, no_findings_source=no_findings_source
+                )
+            )
         passed = all(r.passed for r in rule_results)
         return GateResult(
             passed=passed,
@@ -312,13 +321,15 @@ class GateService:
         )
 
     def _evaluate_rule(
-        self, graph: SecurityGraph, rule: GateRule, *, allow_empty: bool
+        self, graph: SecurityGraph, rule: GateRule, *, allow_empty: bool, no_findings_source: bool
     ) -> RuleResult:
         if rule.type == "query_max":
             return self._eval_query_max(graph, rule)
         if rule.type == "min_score":
             return self._eval_min_score(graph, rule, allow_empty=allow_empty)
         if rule.type == "max_severity":
+            if no_findings_source and not allow_empty:
+                raise _no_findings_to_count(rule)
             return self._eval_max_severity(graph, rule)
         if rule.type == "policy_coverage_min":
             return self._eval_policy_coverage_min(graph, rule, allow_empty=allow_empty)
@@ -526,6 +537,35 @@ def _no_applications_to_measure(rule: GateRule) -> GateNotEvaluatedError:
     )
 
 
+def _no_findings_to_count(rule: GateRule) -> GateNotEvaluatedError:
+    """Zero findings from no findings file is not a clean scan: nothing was counted."""
+    return GateNotEvaluatedError(
+        f"rule {rule.name!r} ({rule.type}) counts findings and the graph was ingested from a "
+        "workspace with no findings file, so it could not be checked - refusing to report PASS.",
+        hint=(
+            "Confirm the scanner output reached findings/ before `ingest` (`appsec-kg validate` "
+            "reports it as no-findings-sources), or pass --allow-empty-graph if the workspace "
+            "has no findings file on purpose."
+        ),
+    )
+
+
+def ingested_without_findings_source(metadata: object) -> bool:
+    """Whether a graph.json's ``metadata`` records the ``no-findings-sources`` warning.
+
+    ``ingest`` writes the warning when the workspace held no findings file at all. The
+    metadata comes from an input file, so any other shape reads as "no warning".
+    """
+    if not isinstance(metadata, dict):
+        return False
+    issues = metadata.get("issues")
+    if not isinstance(issues, list):
+        return False
+    return any(
+        isinstance(issue, dict) and issue.get("code") == NO_FINDINGS_SOURCES for issue in issues
+    )
+
+
 def render_gate_table(result: GateResult) -> str:
     verdict = "PASS" if result.passed else "FAIL"
     lines = [f"appsec-kg gate: {verdict}"]
@@ -552,6 +592,7 @@ __all__ = [
     "GateResult",
     "GateService",
     "RuleResult",
+    "ingested_without_findings_source",
     "load_policy",
     "policy_rule_lines",
     "render_gate_table",

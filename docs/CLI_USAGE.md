@@ -45,7 +45,7 @@ Parse every file in the workspace and report files found / missing / invalid wit
 appsec-kg validate ./examples/demo-workspace
 ```
 
-Two missing inputs are reported as warnings, so `validate` still exits 0: no `catalog/applications.yaml` (`missing-file`), and no findings file at all under `findings/` (`*.sarif`, `*.trivy.json`, `*.grype.json`, `*.gitleaks.json`, `*.dependabot.json`: `no-findings-sources`). Without the first, nothing is scored. Without the second, the graph holds no finding, which looks the same as a clean scan. `ingest` records both in `graph.json` under `metadata.issues`.
+Two missing inputs are reported as warnings, so `validate` still exits 0: no `catalog/applications.yaml` (`missing-file`), and no findings file at all under `findings/` (`*.sarif`, `*.trivy.json`, `*.grype.json`, `*.gitleaks.json`, `*.dependabot.json`: `no-findings-sources`). Without the first, nothing is scored. Without the second, the graph holds no finding, which looks the same as a clean scan. `ingest` records both in `graph.json` under `metadata.issues`, and `gate` reads the second back: a `max_severity` rule on that graph exits 3 (see `gate` below).
 
 ### `ingest <workspace>`
 
@@ -185,7 +185,7 @@ The policy holds four rule types; `examples/gate.demo.yaml` uses two of them.
 | --- | --- | --- |
 | `query_max` | the catalog query `query` returns more than `max_rows` rows (default 0) | `filter` keeps only the rows whose columns hold the given values. Every `filter` key must be a column of the query, or the policy is a `GATE_ERROR` (exit 2); `appsec-kg query <graph> <name> --format json` lists the columns. Values compare as text, ignoring case: `critical` matches `Critical`, and a boolean column matches `true` or `false`. |
 | `min_score` | an application scores below `threshold` | Needs at least one application. |
-| `max_severity` | a finding in status `finding_status` (default `open`) has a severity above `severity` | A finding at exactly `severity` passes. Two kinds of finding are not counted, by the same tests the score uses: one covered by an active exception that has not expired, and one whose vulnerability the latest VEX statement marks `not_affected` or `fixed`. `--format json` reports how many were left out as `excepted` and `vex_suppressed`. A VEX statement is matched by vulnerability id only, so it clears that vulnerability for every application. |
+| `max_severity` | a finding in status `finding_status` (default `open`) has a severity above `severity` | A finding at exactly `severity` passes. Needs a findings file: on a graph whose `ingest` found none (`no-findings-sources`), the rule exits 3. Two kinds of finding are not counted, by the same tests the score uses: one covered by an active exception that has not expired, and one whose vulnerability the latest VEX statement marks `not_affected` or `fixed`. `--format json` reports how many were left out as `excepted` and `vex_suppressed`. A VEX statement is matched by vulnerability id only, so it clears that vulnerability for every application. |
 | `policy_coverage_min` | fewer than `min_coverage_pct` percent of applications have an enforced control of `control_family` | `control_family` is compared ignoring case. Needs at least one application. |
 
 **The gate fails closed.** If the graph has no entities, or the policy declares no rules, every
@@ -194,10 +194,14 @@ wrong workspace path would turn a blocking gate green. In that situation `gate` 
 a verdict and exits **3** (`GATE_NOT_EVALUATED`) instead. The same goes for a single rule with
 nothing to measure: `min_score` and `policy_coverage_min` on a graph with no application (for
 example, one ingested without `catalog/applications.yaml`) exit **3** instead of passing.
-`query_max` and `max_severity` count rows and findings, and zero is a genuine pass for them. A
-workspace with no findings file at all gets a `no-findings-sources` warning from `validate`,
-because the gate cannot tell that case apart from a clean scan. Pass `--allow-empty-graph` when
-an empty graph, or a graph with no application, is the expected input.
+`max_severity` counts findings, and zero findings is a genuine pass when a scanner ran and
+found nothing: a findings file with no results passes. When no findings file reached the
+workspace at all, `ingest` records a `no-findings-sources` warning in `graph.json` under
+`metadata.issues`, and a `max_severity` rule on that graph exits **3** as well. `query_max`
+counts the rows of any query and has no such check, so a `query_max` rule over findings still
+passes on a graph with none; `validate` shows the warning. Pass `--allow-empty-graph` when an
+empty graph, a graph with no application, or a workspace with no findings file is the expected
+input.
 
 ```bash
 appsec-kg gate ./build/graph.json --policy gate.yaml --allow-empty-graph   # accept a vacuous pass
@@ -236,7 +240,7 @@ Embed in any README with:
 | 0 | success |
 | 1 | validation error / gate violation / regression detected |
 | 2 | parse/workspace/configuration error (missing or malformed graph, invalid YAML, unknown query, unknown entity id, bad `--out` target, missing or invalid gate policy) |
-| 3 | the gate ran but could not evaluate the policy (empty graph, a policy with no rules, or a `min_score` / `policy_coverage_min` rule on a graph with no application) |
+| 3 | the gate ran but could not evaluate the policy (empty graph, a policy with no rules, a `min_score` / `policy_coverage_min` rule on a graph with no application, or a `max_severity` rule on a graph ingested with no findings file) |
 
 The 1-vs-3 split on `gate` is deliberate and worth wiring into CI: **1 means the policy was
 evaluated and violated**, **3 means the verdict is meaningless** because there was nothing to

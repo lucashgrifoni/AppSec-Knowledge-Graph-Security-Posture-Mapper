@@ -1,6 +1,6 @@
 """What each gate rule counts, and when a rule refuses to count at all.
 
-Two ways the gate failed open are pinned here:
+Three ways the gate failed open are pinned here:
 
 * **A `query_max` filter could match nothing by mistake.** Rows were kept when
   ``str(row.get(key)) == value``, with no check on ``key``. A misspelt column
@@ -12,6 +12,10 @@ Two ways the gate failed open are pinned here:
   exited 0: a missing `catalog/applications.yaml` turned the gate green. Both rules now
   raise ``GateNotEvaluatedError`` (exit 3) unless the caller opts in with ``allow_empty``
   (``--allow-empty-graph``).
+* **`max_severity` passed when no findings file reached the workspace.** The graph held no
+  finding, exactly like a clean scan, and the rule passed. `ingest` now records a
+  `no-findings-sources` warning in graph.json, and `max_severity` on such a graph raises
+  ``GateNotEvaluatedError`` too.
 
 `max_severity` and `policy_coverage_min` had no test at all. They are covered here, and
 `max_severity` now applies the score's own waivers: a finding under an active, unexpired
@@ -24,6 +28,7 @@ risk that had been formally accepted.
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -31,7 +36,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from appsec_kg.application.gate_service import GateService
+from appsec_kg.application.gate_service import GateService, ingested_without_findings_source
 from appsec_kg.application.graph_service import GraphService
 from appsec_kg.application.ingest_service import IngestService
 from appsec_kg.domain.entities import (
@@ -421,6 +426,126 @@ def test_max_severity_leaves_out_a_finding_whose_vulnerability_vex_clears(
 
     assert result.passed is passed
     assert result.rules[0].evidence["vex_suppressed"] == (1 if passed else 0)
+
+
+# --------------------------------------------- max_severity with no findings source
+#
+# Zero findings is a real result when a scanner ran and found nothing, so max_severity
+# passes on it. It is not a result when no findings file reached the workspace: ingest then
+# records a `no-findings-sources` warning in graph.json, and the gate reads it back.
+
+
+def test_max_severity_on_a_graph_ingested_without_a_findings_source_is_not_evaluated() -> None:
+    with pytest.raises(GateNotEvaluatedError) as excinfo:
+        GateService().evaluate(_graph(_app("app:a")), _cap("medium"), no_findings_source=True)
+
+    assert excinfo.value.code == "GATE_NOT_EVALUATED"
+    assert "'cap'" in str(excinfo.value)
+    assert excinfo.value.hint is not None
+    assert "--allow-empty-graph" in excinfo.value.hint
+
+
+def test_max_severity_without_a_findings_source_passes_when_opted_in() -> None:
+    result = GateService().evaluate(
+        _graph(_app("app:a")), _cap("medium"), no_findings_source=True, allow_empty=True
+    )
+
+    assert result.passed is True
+    assert result.rules[0].evidence["breaches"] == 0
+
+
+def test_a_missing_findings_source_leaves_the_other_rules_evaluated() -> None:
+    """Only max_severity refuses: a query_max rule may count anything, not only findings."""
+    policy = _policy(
+        {"name": "rows", "type": "query_max", "query": "apps-without-threat-model", "max_rows": 5},
+        {
+            "name": "coverage",
+            "type": "policy_coverage_min",
+            "control_family": "SAST",
+            "min_coverage_pct": 0,
+        },
+    )
+
+    result = GateService().evaluate(_graph(_app("app:a")), policy, no_findings_source=True)
+
+    assert [r.passed for r in result.rules] == [True, True]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "expected"),
+    [
+        ({"issues": [{"level": "warning", "code": "no-findings-sources"}]}, True),
+        ({"issues": [{"code": "repo-no-owner"}, {"code": "no-findings-sources"}]}, True),
+        ({"issues": [{"code": "repo-no-owner"}]}, False),
+        ({"issues": []}, False),
+        ({}, False),
+        # graph.json is an input: a metadata block of another shape reads as "no warning".
+        ([], False),
+        ("no-findings-sources", False),
+        ({"issues": "no-findings-sources"}, False),
+        ({"issues": ["no-findings-sources", 3, None, {"code": 3}]}, False),
+    ],
+)
+def test_ingested_without_findings_source_reads_the_ingest_warning(
+    metadata: object, expected: bool
+) -> None:
+    assert ingested_without_findings_source(metadata) is expected
+
+
+def _ingest(workspace: Path, tmp_path: Path) -> Path:
+    graph_path = tmp_path / "graph.json"
+    result = runner.invoke(app, ["ingest", str(workspace), "--out", str(graph_path)])
+    assert result.exit_code == 0, result.output
+    return graph_path
+
+
+def _cap_policy_file(tmp_path: Path) -> Path:
+    policy = tmp_path / "cap.yaml"
+    policy.write_text(
+        'version: "1.0"\nrules:\n  - name: cap\n    type: max_severity\n    severity: medium\n',
+        encoding="utf-8",
+    )
+    return policy
+
+
+def _demo_copy(tmp_path: Path) -> Path:
+    workspace = tmp_path / "ws"
+    shutil.copytree(DEMO, workspace)
+    return workspace
+
+
+def test_cli_gate_max_severity_after_ingesting_no_findings_file_exits_3(tmp_path: Path) -> None:
+    """The findings artifact never reached the workspace: exit 3, not a green 0."""
+    workspace = _demo_copy(tmp_path)
+    (workspace / "findings" / "code-scanning.sarif").unlink()
+    graph_path = _ingest(workspace, tmp_path)
+    policy = _cap_policy_file(tmp_path)
+
+    refused = runner.invoke(app, ["gate", str(graph_path), "--policy", str(policy)])
+    opted_in = runner.invoke(
+        app, ["gate", str(graph_path), "--policy", str(policy), "--allow-empty-graph"]
+    )
+
+    assert refused.exit_code == 3, refused.output
+    assert "GATE_NOT_EVALUATED" in refused.output
+    assert opted_in.exit_code == 0, opted_in.output
+
+
+def test_cli_gate_max_severity_after_a_findings_file_with_no_results_passes(
+    tmp_path: Path,
+) -> None:
+    """A scanner that ran and found nothing is a clean scan, and the gate says so."""
+    workspace = _demo_copy(tmp_path)
+    (workspace / "findings" / "code-scanning.sarif").write_text(
+        '{"version": "2.1.0", "runs": []}', encoding="utf-8"
+    )
+    graph_path = _ingest(workspace, tmp_path)
+
+    result = runner.invoke(
+        app, ["gate", str(graph_path), "--policy", str(_cap_policy_file(tmp_path))]
+    )
+
+    assert result.exit_code == 0, result.output
 
 
 # ------------------------------------------------------------------ policy_coverage_min

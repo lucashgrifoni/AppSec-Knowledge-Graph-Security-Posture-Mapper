@@ -24,6 +24,7 @@ from appsec_kg.application.diff_service import (
 from appsec_kg.application.explain_service import ExplainService
 from appsec_kg.application.gate_service import (
     GateService,
+    ingested_without_findings_source,
     load_policy,
     policy_rule_lines,
     render_gate_table,
@@ -876,15 +877,16 @@ def gate_cmd(
         False,
         "--allow-empty-graph",
         help=(
-            "Report PASS even when the graph has no entities, the policy has no rules, or "
-            "a min_score / policy_coverage_min rule finds no application to measure. "
+            "Report PASS even when the graph has no entities, the policy has no rules, "
+            "a min_score / policy_coverage_min rule finds no application to measure, or "
+            "a max_severity rule runs on a graph ingested with no findings file. "
             "Off by default: an unevaluated gate fails closed."
         ),
     ),
 ) -> None:
     """Apply a CI policy to a graph.json and exit non-zero on any violation."""
     try:
-        graph = GraphService().load(graph_path)
+        graph, metadata = GraphService().load_with_metadata(graph_path)
     except FileNotFoundError as exc:
         raise WorkspaceError(
             str(exc),
@@ -893,7 +895,12 @@ def gate_cmd(
         ) from exc
 
     gate_policy = load_policy(policy)
-    result = GateService().evaluate(graph, gate_policy, allow_empty=allow_empty)
+    result = GateService().evaluate(
+        graph,
+        gate_policy,
+        allow_empty=allow_empty,
+        no_findings_source=ingested_without_findings_source(metadata),
+    )
 
     fmt_norm = fmt.lower()
     if fmt_norm == "table":
