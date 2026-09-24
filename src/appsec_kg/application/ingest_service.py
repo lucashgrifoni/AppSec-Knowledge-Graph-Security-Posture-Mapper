@@ -80,6 +80,11 @@ class IngestService:
         _timed("load_spdx", lambda: self._loader._load_spdx(layout, bundle))
         _timed("load_osv", lambda: self._loader._load_osv(layout, bundle))
         _timed("load_scanners", lambda: self._loader._load_scanners(layout, bundle))
+        # Same place as in WorkspaceLoader.load(); validate and ingest only run this list.
+        _timed(
+            "warn_no_findings_sources",
+            lambda: self._loader._warn_if_no_findings_source(layout, bundle),
+        )
         _timed("load_vex", lambda: self._loader._load_vex(layout, bundle))
 
         # Phase 2 - vulnerability enrichment (EPSS, KEV) before controls so the
