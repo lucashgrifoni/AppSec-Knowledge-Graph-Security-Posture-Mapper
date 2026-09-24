@@ -168,8 +168,9 @@ class WorkspaceLoader:
                     level="warning",
                     code="sbom-duplicate-id",
                     message=(
-                        f"another SBOM document already produced id {sbom.id!r}; "
-                        "this document is not added to the graph."
+                        f"another SBOM document already produced id {sbom.id!r}; the Sbom "
+                        "node for this document is not added, but its artifact, components "
+                        "and vulnerabilities are still ingested."
                     ),
                     source_path=source_path,
                     entity_id=sbom.id,
@@ -207,10 +208,11 @@ class WorkspaceLoader:
                 self._record_sbom(bundle, result.sbom, result.artifact, source_path=relative_path)
             if result.artifact is None:
                 # `metadata.component` is optional in CycloneDX and routinely omitted by
-                # container and OS-package scanners. Skipping the whole document dropped
-                # every component it declared, so the dependency inventory silently
-                # shrank and the application scored better than reality. Keep the
-                # inventory; only the artifact and its edges are unavailable.
+                # container and OS-package scanners. Only the Artifact node and its
+                # ARTIFACT_HAS_DEPENDENCY edges depend on it; the application comes from
+                # `metadata.properties`, so the repository and vulnerability edges the
+                # scorer walks are still emitted below. Dropping them left the inventory
+                # as orphan nodes and the application scored better than reality.
                 bundle.issues.append(
                     ValidationIssue(
                         level="warning",
@@ -218,38 +220,32 @@ class WorkspaceLoader:
                         message=(
                             "CycloneDX document declares no metadata.component, so its "
                             "components cannot be tied to an artifact; the "
-                            f"{len(result.dependencies)} component(s) are still ingested."
+                            f"{len(result.dependencies)} component(s) and their "
+                            "vulnerabilities are still ingested."
                         ),
                         source_path=relative_path,
                         entity_id=result.sbom.id if result.sbom is not None else None,
                     )
                 )
-                for dep in result.dependencies:
-                    if dep.id not in seen_dep_ids:
-                        bundle.dependencies.append(dep)
-                        seen_dep_ids.add(dep.id)
-                for vuln in result.vulnerabilities:
-                    if vuln.id not in seen_vuln_ids:
-                        bundle.vulnerabilities.append(vuln)
-                        seen_vuln_ids.add(vuln.id)
-                continue
-            bundle.artifacts.append(result.artifact)
+            else:
+                bundle.artifacts.append(result.artifact)
             for dep in result.dependencies:
                 if dep.id not in seen_dep_ids:
                     bundle.dependencies.append(dep)
                     seen_dep_ids.add(dep.id)
-                bundle.relationships.append(
-                    make_edge(
-                        RelationshipType.ARTIFACT_HAS_DEPENDENCY,
-                        result.artifact.id,
-                        dep.id,
-                        observed_at=self._now,
-                        provenance=dep.provenance,
+                if result.artifact is not None:
+                    bundle.relationships.append(
+                        make_edge(
+                            RelationshipType.ARTIFACT_HAS_DEPENDENCY,
+                            result.artifact.id,
+                            dep.id,
+                            observed_at=self._now,
+                            provenance=dep.provenance,
+                        )
                     )
-                )
                 # Tie the dependency directly to every repository that belongs
                 # to the application the SBOM came from.
-                for repo_id in app_id_to_repo_ids.get(result.artifact.application_id, []):
+                for repo_id in app_id_to_repo_ids.get(result.application_id or "", []):
                     bundle.relationships.append(
                         make_edge(
                             RelationshipType.REPO_HAS_DEPENDENCY,

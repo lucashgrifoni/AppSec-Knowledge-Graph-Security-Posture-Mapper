@@ -25,6 +25,8 @@ class CycloneDXResult:
     vulnerabilities: list[Vulnerability]
     dependency_to_vulnerabilities: dict[str, list[str]]
     sbom: Sbom | None = None
+    # From `metadata.properties`, so it is known even when `metadata.component` is absent.
+    application_id: str | None = None
 
 
 def _severity_from_string(value: str | None) -> Severity:
@@ -202,4 +204,5 @@ def parse_cyclonedx(
         vulnerabilities=vulnerabilities,
         dependency_to_vulnerabilities=dep_to_vulns,
         sbom=sbom,
+        application_id=application_id,
     )
