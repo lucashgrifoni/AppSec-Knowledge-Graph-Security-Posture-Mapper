@@ -18,9 +18,10 @@ from pathlib import Path
 
 from appsec_kg.application.parse_result import ParsedBundle, ValidationIssue
 from appsec_kg.application.workspace import WorkspaceLayout
-from appsec_kg.domain.entities import Artifact, Sbom
+from appsec_kg.domain.entities import Artifact, Finding, Sbom
 from appsec_kg.domain.enums import RelationshipType
 from appsec_kg.domain.relationships import make_edge
+from appsec_kg.infrastructure.parsers._common import compute_finding_fingerprint
 from appsec_kg.infrastructure.parsers.catalog_parser import (
     parse_applications,
     parse_owners,
@@ -418,15 +419,10 @@ class WorkspaceLoader:
                     bundle.vulnerabilities.append(vuln)
                     seen_vuln_ids.add(vuln.id)
                 for finding in result.findings:
+                    if application_id or repository_id:
+                        finding = _scope_finding(finding, application_id, repository_id)
                     if finding.id in seen_finding_ids:
                         continue
-                    if application_id or repository_id:
-                        finding = finding.model_copy(
-                            update={
-                                "application_id": application_id,
-                                "repository_id": repository_id,
-                            }
-                        )
                     bundle.findings.append(finding)
                     seen_finding_ids.add(finding.id)
                 for pkg_key, vuln_ids in result.package_to_vuln_ids.items():
@@ -556,6 +552,36 @@ class WorkspaceLoader:
             bundle.releases.extend(result.releases)
             bundle.evidence.extend(result.evidence)
             bundle.threat_models.extend(result.threat_models)
+
+
+def _scope_finding(
+    finding: Finding, application_id: str | None, repository_id: str | None
+) -> Finding:
+    """Attach a `findings/sources.yaml` link to a scanner finding and make it part of its id.
+
+    The parser's id hashes the scanner's own coordinates (CVE, target, package, manifest,
+    file:line), none of which names the repository, so identical output from two repositories
+    (the same CVE in each `package-lock.json`) shares one id. Hashing the link in keeps one
+    finding per linked scope, so deduplication only merges repeats within the same scope.
+    """
+    fingerprint = compute_finding_fingerprint(
+        tool=finding.tool,
+        rule_id=finding.rule_id,
+        location=finding.location,
+        extra={
+            "unscoped_id": finding.id,
+            "application_id": application_id or "",
+            "repository_id": repository_id or "",
+        },
+    )
+    return finding.model_copy(
+        update={
+            "id": f"finding:{fingerprint}",
+            "fingerprint": fingerprint,
+            "application_id": application_id,
+            "repository_id": repository_id,
+        }
+    )
 
 
 __all__ = ["WorkspaceLoader"]

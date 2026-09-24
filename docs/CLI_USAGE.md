@@ -89,6 +89,8 @@ Each entry names a file and at least one of `application_id` / `repository_id`, 
 - an entry whose id is not in the catalog raises a `scanner-source-unresolved` warning, and that id is not applied;
 - a malformed `sources.yaml` (not a list, an entry without `file`, an entry with neither id, a file listed twice) is a parse error.
 
+The link is part of each linked finding's id. The ids these scanners produce hash only their own coordinates (CVE and target, package URL, manifest path, file and line), none of which names the repository, so two repositories with the same vulnerable entry in `package-lock.json` would otherwise share one id. With the link hashed in, each linked application or repository keeps its own finding and is scored for it, while the same output repeated under the same link is still ingested once. Adding, changing or removing a file's entry therefore changes the ids of its findings: a `finding_ids` entry in `controls/exceptions.yaml` must use the id from a graph built with the link in place.
+
 Independently of `sources.yaml`, a vulnerability reported by Trivy, Grype or Dependabot is also attached to a dependency already known from an SBOM when the package identifier matches (`DEPENDENCY_HAS_VULNERABILITY`), and is then scored through that dependency.
 
 ### `list-queries`

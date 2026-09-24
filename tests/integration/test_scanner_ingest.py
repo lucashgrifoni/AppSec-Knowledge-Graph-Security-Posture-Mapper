@@ -139,6 +139,85 @@ def test_linked_scanner_findings_move_the_score(workspace: Path) -> None:
     assert after["app:payments-api"].score() == baseline["app:payments-api"].score()
 
 
+# ------------------------------------------------------ one output, several scopes
+
+TWO_SCOPES = {"app:marketing-site": "repo:marketing-site", "app:admin-portal": "repo:admin-portal"}
+
+
+@pytest.mark.parametrize("fixture", SCANNER_FILES)
+def test_same_output_linked_to_two_scopes_counts_in_both(workspace: Path, fixture: str) -> None:
+    """A finding id hashes the scanner's own coordinates (CVE, target, package, manifest,
+    file:line), none of which names the repository. Two repositories with the same vulnerable
+    entry in `package-lock.json` or `requirements.txt` therefore produce the same id. The loader
+    used to deduplicate before applying the link, so the second file's copy was dropped: that
+    application scored as if it had no such finding, and no warning said so.
+    """
+    _, baseline_graph = _ingest(workspace)
+    baseline = {
+        s.application_id: s for s in ScoringService(now=NOW).score_applications(baseline_graph)
+    }
+    tool = fixture.split(".")[-2]
+    files: dict[str, tuple[str, str]] = {}
+    for app_id, repo_id in TWO_SCOPES.items():
+        name = f"{app_id.split(':', 1)[1]}.{tool}.json"
+        shutil.copy(SCANNERS / fixture, workspace / "findings" / name)
+        files[name] = (app_id, repo_id)
+    _write_sources(
+        workspace,
+        [{"file": n, "application_id": a, "repository_id": r} for n, (a, r) in files.items()],
+    )
+
+    bundle, graph = _ingest(workspace)
+    after = {s.application_id: s for s in ScoringService(now=NOW).score_applications(graph)}
+
+    assert not [i for i in bundle.issues if i.code.startswith("scanner-")]
+    app_edges = _edges(graph, RelationshipType.APP_HAS_FINDING)
+    repo_edges = _edges(graph, RelationshipType.REPO_HAS_FINDING)
+    ids_per_file = {}
+    for name, (app_id, repo_id) in files.items():
+        findings = _findings_from(graph, name)
+        assert findings, f"{name}: its findings were dropped as duplicates of another file's"
+        ids_per_file[name] = {f.id for f in findings}
+        for finding in findings:
+            assert (finding.application_id, finding.repository_id) == (app_id, repo_id)
+            assert (app_id, finding.id) in app_edges
+            assert (repo_id, finding.id) in repo_edges
+        penalized = {f.related_entity_id for f in after[app_id].negative_factors}
+        assert ids_per_file[name] <= penalized, f"{app_id} is not penalized for {name}"
+        assert after[app_id].score() < baseline[app_id].score()
+    first, second = ids_per_file.values()
+    assert first.isdisjoint(second)
+
+
+def test_same_output_twice_under_one_link_is_ingested_once(workspace: Path) -> None:
+    """Scoping the id by its link must not turn a re-run of the same scan into a second finding."""
+    shutil.copy(SCANNERS / "marketing-site.trivy.json", workspace / "findings")
+    _write_sources(
+        workspace, [{"file": "marketing-site.trivy.json", "application_id": "app:marketing-site"}]
+    )
+    _, once_graph = _ingest(workspace)
+    once = ScoringService(now=NOW).score_applications(once_graph)
+
+    shutil.copy(SCANNERS / "marketing-site.trivy.json", workspace / "findings" / "rerun.trivy.json")
+    _write_sources(
+        workspace,
+        [
+            {"file": "marketing-site.trivy.json", "application_id": "app:marketing-site"},
+            {"file": "rerun.trivy.json", "application_id": "app:marketing-site"},
+        ],
+    )
+    _, twice_graph = _ingest(workspace)
+    twice = ScoringService(now=NOW).score_applications(twice_graph)
+
+    trivy = [
+        f
+        for f in twice_graph.nodes_by_kind(EntityKind.FINDING)
+        if isinstance(f, Finding) and f.tool == "trivy"
+    ]
+    assert len(trivy) == 1
+    assert [s.to_dict() for s in twice] == [s.to_dict() for s in once]
+
+
 # ------------------------------------------------------------------ unlinked input
 
 

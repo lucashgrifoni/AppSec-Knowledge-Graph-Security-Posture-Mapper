@@ -101,7 +101,7 @@ Defined in `domain/enums.py::RelationshipType`. Every edge has an id of the form
 - `PIPELINE_HAS_FINDING`
 - `FINDING_MITIGATED_BY_CONTROL`
 
-A finding's application and repository come from `properties.application_id` / `properties.repository_id` on a SARIF result, or, for Trivy, Grype, gitleaks and Dependabot output, from the file's entry in `findings/sources.yaml` (see [CLI_USAGE.md](CLI_USAGE.md#linking-scanner-output-to-applications-and-repositories)). A finding with neither has no `APP_HAS_FINDING` / `REPO_HAS_FINDING` edge and counts in no application score.
+A finding's application and repository come from `properties.application_id` / `properties.repository_id` on a SARIF result, or, for Trivy, Grype, gitleaks and Dependabot output, from the file's entry in `findings/sources.yaml` (see [CLI_USAGE.md](CLI_USAGE.md#linking-scanner-output-to-applications-and-repositories)). A finding with neither has no `APP_HAS_FINDING` / `REPO_HAS_FINDING` edge and counts in no application score. For those four formats the link is hashed into the finding's id, so identical output linked to two scopes yields one finding per scope.
 
 ### Governance
 - `CONTROL_COVERS_APP`
