@@ -30,6 +30,9 @@ pip-wheel-metadata/
 reports/
 graph.json
 *.log
+# `appsec-kg badge` defaults to ./badge.svg, so running it from the repo root
+# drops a generated file here.
+badge.svg
 
 # Editor / OS
 .vscode/
