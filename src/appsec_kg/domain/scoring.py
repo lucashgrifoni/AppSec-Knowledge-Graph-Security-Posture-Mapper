@@ -119,6 +119,9 @@ class GroupedScore:
     def to_dict(self) -> dict[str, Any]:
         return {
             "dimension": self.dimension,
+            # `group` is a display name: not unique (two owners can share a name) and not
+            # stable across renames. `group_key` is the id downstream consumers join on.
+            "group_key": self.group_key,
             "group": self.group_label,
             "app_count": self.app_count,
             "worst_grade": self.worst_grade,

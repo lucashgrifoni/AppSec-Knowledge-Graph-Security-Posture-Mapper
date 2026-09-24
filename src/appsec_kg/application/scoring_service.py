@@ -98,7 +98,13 @@ def _group_keys(app, dimension, owners):  # noqa: ANN001
         if app.owner_id is None:
             return [(_UNASSIGNED, _UNASSIGNED)]
         owner = owners.get(app.owner_id)
-        return [(app.owner_id, owner.name if owner is not None else app.owner_id)]
+        if owner is None:
+            # A dangling owner_id used to be labelled with the raw id, inventing a team
+            # nobody can page in an ownership heatmap while the genuinely unowned bucket
+            # looked smaller than it is. Flag it instead. Ingest already reports the same
+            # class of problem for repositories as `repo-owner-unresolved`.
+            return [(app.owner_id, f"(unresolved: {app.owner_id})")]
+        return [(app.owner_id, owner.name)]
     # environment: an app may run in several, contributing to each
     if not app.environments:
         return [(_UNASSIGNED, _UNASSIGNED)]
