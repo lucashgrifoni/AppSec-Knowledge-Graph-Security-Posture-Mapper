@@ -32,7 +32,7 @@
 
 **DevSecOps integration**:
 - `appsec-kg diff <base> <head>` - regression detection between runs.
-- `appsec-kg gate --policy gate.yaml` - CI gate with SARIF output for `github/codeql-action/upload-sarif`.
+- `appsec-kg gate --policy gate.yaml` - CI gate with optional SARIF output; each violation points at its rule in the policy file, the location GitHub code scanning requires.
 - `appsec-kg explain <entity_id>` - drill-down over an entity with every score factor and edge.
 - `appsec-kg badge` - SVG badge embeddable in any README.
 

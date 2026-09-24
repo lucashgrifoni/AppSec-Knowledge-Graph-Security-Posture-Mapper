@@ -25,6 +25,7 @@ from appsec_kg.application.explain_service import ExplainService
 from appsec_kg.application.gate_service import (
     GateService,
     load_policy,
+    policy_rule_lines,
     render_gate_table,
 )
 from appsec_kg.application.graph_service import GraphService
@@ -913,7 +914,9 @@ def gate_cmd(
     if sarif_out is not None:
         sarif_out.parent.mkdir(parents=True, exist_ok=True)
         sarif_out.write_text(
-            json.dumps(result.to_sarif(), indent=2, ensure_ascii=False),
+            json.dumps(
+                result.to_sarif(policy, policy_rule_lines(policy)), indent=2, ensure_ascii=False
+            ),
             encoding="utf-8",
         )
         _status(f"[green]sarif written[/green] {sarif_out.resolve()}")

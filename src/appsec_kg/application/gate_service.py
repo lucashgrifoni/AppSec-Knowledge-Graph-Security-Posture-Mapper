@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import yaml
 from pydantic import ValidationError as PydanticValidationError
 
+from appsec_kg import __version__
 from appsec_kg.application.query_service import QueryService
 from appsec_kg.application.scoring_service import ScoringService
 from appsec_kg.domain.entities import Control, Finding
 from appsec_kg.domain.enums import EntityKind, FindingStatus
 from appsec_kg.domain.gate_policy import GatePolicy, GateRule
-from appsec_kg.errors import GateError, GateNotEvaluatedError, ParseError, UnknownQueryError
+from appsec_kg.errors import (
+    AppSecKgError,
+    GateError,
+    GateNotEvaluatedError,
+    ParseError,
+    UnknownQueryError,
+)
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
 from appsec_kg.infrastructure.parsers._common import (
     input_errors_as_parse_error,
@@ -97,14 +106,34 @@ class GateResult:
             lines.append("")
         return "\n".join(lines) + "\n"
 
-    def to_sarif(self) -> dict[str, Any]:
+    def to_sarif(self, policy_path: str | Path, rule_lines: Sequence[int] = ()) -> dict[str, Any]:
+        """Render the violations as SARIF 2.1.0, one result per violated rule.
+
+        GitHub code scanning rejects a result without a location, so every result points
+        at the policy file: at the line of its rule when ``rule_lines`` (the 1-based line
+        of each rule in policy order, as :func:`policy_rule_lines` returns) has it, else
+        at line 1. ``self.rules`` is in policy order, as :meth:`GateService.evaluate`
+        builds it.
+        """
+        uri = _artifact_uri(Path(policy_path))
         results = []
-        for r in self.violations:
+        for index, r in enumerate(self.rules):
+            if r.passed:
+                continue
+            line = rule_lines[index] if index < len(rule_lines) else 1
             results.append(
                 {
                     "ruleId": r.name,
                     "level": "error",
                     "message": {"text": r.detail},
+                    "locations": [
+                        {
+                            "physicalLocation": {
+                                "artifactLocation": {"uri": uri},
+                                "region": {"startLine": line},
+                            }
+                        }
+                    ],
                     "properties": {
                         "type": r.rule_type,
                         **{k: str(v) for k, v in r.evidence.items()},
@@ -119,7 +148,7 @@ class GateResult:
                     "tool": {
                         "driver": {
                             "name": "appsec-kg gate",
-                            "version": "1.0",
+                            "version": __version__,
                             "informationUri": "https://github.com/lucashgrifoni/AppSec-Knowledge-Graph-Security-Posture-Mapper",
                             "rules": [
                                 {
@@ -135,6 +164,36 @@ class GateResult:
                 }
             ],
         }
+
+
+def _artifact_uri(path: Path) -> str:
+    """SARIF wants a URI: a relative path stays relative, an absolute one is ``file://``.
+
+    GitHub resolves a relative URI against the repository root, so a policy passed as
+    ``--policy policies/gate.yaml`` from the root lands on the right file.
+    """
+    if path.is_absolute():
+        return path.as_uri()
+    return quote(path.as_posix())
+
+
+def policy_rule_lines(path: Path) -> list[int]:
+    """The 1-based line of each entry under ``rules:`` in the policy file, in order.
+
+    Empty when the file cannot be read again or has another layout; the SARIF output then
+    points at line 1. Composing (not constructing) the YAML builds no values, and
+    :func:`load_policy` has already refused the aliases and oversized input.
+    """
+    try:
+        root = yaml.compose(read_input_text(path), Loader=yaml.SafeLoader)
+    except (OSError, AppSecKgError, yaml.YAMLError):
+        return []
+    if not isinstance(root, yaml.MappingNode):
+        return []
+    for key, value in root.value:
+        if key.value == "rules" and isinstance(value, yaml.SequenceNode):
+            return [item.start_mark.line + 1 for item in value.value]
+    return []
 
 
 _POLICY_SCHEMA_HINT = (
@@ -494,5 +553,6 @@ __all__ = [
     "GateService",
     "RuleResult",
     "load_policy",
+    "policy_rule_lines",
     "render_gate_table",
 ]

@@ -177,7 +177,7 @@ appsec-kg gate ./build/graph.json --policy gate.yaml --format markdown --out ./r
 appsec-kg gate ./build/graph.json --policy gate.yaml --sarif-out ./reports/gate.sarif
 ```
 
-The optional `--sarif-out` writes a SARIF 2.1.0 file with one `result` per violation - directly consumable by `github/codeql-action/upload-sarif`.
+The optional `--sarif-out` writes a SARIF 2.1.0 file with one `result` per violation. GitHub code scanning refuses a result that has no location, so each result points at the policy file, at the line of the rule that failed. The driver version is the appsec-kg version. The policy path is written the way it was passed to `--policy`: a relative path stays a relative URI, which GitHub resolves against the repository root, and an absolute path becomes a `file://` URI. To upload the file with `github/codeql-action/upload-sarif`, run the gate from the repository root and pass `--policy` as a relative path.
 
 The policy holds four rule types; `examples/gate.demo.yaml` uses two of them.
 
