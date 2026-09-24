@@ -160,6 +160,7 @@ def test_real_gate_violation_still_exits_one(graph_path: Path) -> None:
             '{"nodes": [], "edges": [], "x": ' + "1" * 5000 + "}",
             id="integer_over_4300_digits",
         ),
+        ("unpaired_surrogate", '{"nodes": [], "edges": [], "x": "\\ud800"}'),
     ],
 )
 def test_malformed_graph_is_a_parse_error(name: str, content: str | bytes, tmp_path: Path) -> None:
@@ -216,6 +217,19 @@ def test_malformed_graph_is_a_parse_error_for_every_graph_command(tmp_path: Path
             "catalog/owners.yaml",
             "base: &owner {id: o, name: O, team: t, observed_at: '2026-01-01T00:00:00Z'}\n"
             "owners: [*owner]\n",
+        ),
+        # An unpaired surrogate escape in free text: `validate` passed and `ingest`
+        # crashed writing graph.json.
+        (
+            "findings/code.sarif",
+            '{"runs": [{"tool": {"driver": {"name": "t", "rules": [{"id": "r", '
+            '"shortDescription": {"text": "Rule"}}]}}, '
+            '"results": [{"ruleId": "r", "message": {"text": "\\ud800"}}]}]}',
+        ),
+        (
+            "catalog/applications.yaml",
+            "applications:\n  - id: app:a\n    name: A\n"
+            "    observed_at: '2026-01-01T00:00:00Z'\n    description: \"\\ud800\"\n",
         ),
     ],
 )

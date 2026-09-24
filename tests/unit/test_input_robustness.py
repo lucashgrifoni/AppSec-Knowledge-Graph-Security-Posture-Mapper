@@ -329,6 +329,96 @@ def test_file_over_the_size_limit_is_refused(
         parse(path)
 
 
+# ----------------------------------------------------- unpaired surrogates (H-05)
+
+# A SARIF finding whose name comes from its rule, so the message text lands only in the
+# free-text `description`, which pydantic does not check for valid Unicode.
+SARIF_MESSAGE = (
+    '{{"runs": [{{"tool": {{"driver": {{"name": "t", "rules": [{{"id": "r", '
+    '"shortDescription": {{"text": "Rule"}}}}]}}}}, '
+    '"results": [{{"ruleId": "r", "message": {{"text": "{text}"}}}}]}}]}}'
+)
+
+
+@pytest.mark.parametrize(
+    ("parse", "file_name", "body"),
+    [
+        pytest.param(
+            _parse(parse_sarif), "a.sarif", SARIF_MESSAGE.format(text="\\ud800"), id="sarif_text"
+        ),
+        pytest.param(_parse(parse_sarif), "a.sarif", '{"runs": [], "\\udc00": 1}', id="json_key"),
+        pytest.param(
+            _parse(parse_applications),
+            "applications.yaml",
+            APPLICATION.format(id="app:a", extra='    description: "\\ud800"\n'),
+            id="yaml_short_escape",
+        ),
+        pytest.param(
+            _parse(parse_applications),
+            "applications.yaml",
+            APPLICATION.format(id="app:a", extra='    description: "\\U0000DFFF"\n'),
+            id="yaml_long_escape",
+        ),
+        # PyYAML does not join an escaped pair into one character (YAML writes U+1F600
+        # as \U0001F600), so the pair is two unpaired surrogates.
+        pytest.param(
+            _parse(parse_applications),
+            "applications.yaml",
+            APPLICATION.format(id="app:a", extra='    description: "\\ud83d\\ude00"\n'),
+            id="yaml_escaped_pair",
+        ),
+        pytest.param(
+            load_kev_feed, "kev.json", '{"vulnerabilities": [], "title": "\\udfff"}', id="kev"
+        ),
+        pytest.param(
+            GraphService().load,
+            "graph.json",
+            '{"nodes": [], "edges": [], "x": "\\ud800"}',
+            id="graph",
+        ),
+    ],
+)
+def test_unpaired_surrogate_is_a_parse_error(
+    tmp_path: Path, parse: Callable[[Path], Any], file_name: str, body: str
+) -> None:
+    # The escape decodes to a str Python holds but cannot write as UTF-8: `validate`
+    # passed, then `ingest` crashed writing graph.json (UnicodeEncodeError, exit 1).
+    path = _write(tmp_path / file_name, body)
+
+    with pytest.raises(ParseError, match="surrogate") as info:
+        parse(path)
+
+    assert str(path) in str(info.value)
+
+
+def test_gate_policy_with_an_unpaired_surrogate_is_a_gate_error(tmp_path: Path) -> None:
+    # A valid policy apart from the escape: `description` is free text pydantic passes.
+    policy = _write(
+        tmp_path / "policy.yaml",
+        'version: "1.0"\nrules:\n  - name: floor\n    type: min_score\n'
+        '    threshold: 1\n    description: "\\ud800"\n',
+    )
+
+    with pytest.raises(GateError, match="surrogate"):
+        load_policy(policy)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("\\ud83d\\ude00", "\U0001f600"),  # a valid pair: one character
+        ("\\\\ud800", "\\ud800"),  # an escaped backslash, then plain text
+    ],
+    ids=["escaped_pair", "escaped_backslash"],
+)
+def test_json_text_that_decodes_to_valid_unicode_is_accepted(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = _write(tmp_path / "a.sarif", SARIF_MESSAGE.format(text=text))
+
+    assert parse_sarif(path, **KW)[0].description == expected
+
+
 # ---------------------------------------------------------- strict booleans (H-09)
 
 

@@ -18,9 +18,9 @@ from typing import Any
 from appsec_kg.domain.entities import Artifact, Dependency, Sbom
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
+    load_json,
     make_provenance,
     parser_entrypoint,
-    read_input_text,
 )
 
 
@@ -69,7 +69,7 @@ def parse_spdx(
     if not path.is_file():
         return SpdxResult()
     try:
-        payload = json.loads(read_input_text(path))
+        payload = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
     if not isinstance(payload, dict):

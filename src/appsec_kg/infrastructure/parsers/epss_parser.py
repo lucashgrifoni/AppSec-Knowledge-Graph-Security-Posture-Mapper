@@ -24,6 +24,7 @@ from pathlib import Path
 
 from appsec_kg.errors import ParseError
 from appsec_kg.infrastructure.parsers._common import (
+    load_json,
     parser_entrypoint,
     read_input_text,
     short_repr,
@@ -120,7 +121,7 @@ def _read_csv_rows(
 
 def _load_json(path: Path) -> dict[str, EpssScore]:
     try:
-        payload = json.loads(read_input_text(path))
+        payload = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 

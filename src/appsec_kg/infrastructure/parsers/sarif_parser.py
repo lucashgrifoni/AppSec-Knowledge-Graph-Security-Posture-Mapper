@@ -12,9 +12,9 @@ from appsec_kg.domain.enums import FindingStatus, Severity
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
     compute_finding_fingerprint,
+    load_json,
     make_provenance,
     parser_entrypoint,
-    read_input_text,
 )
 
 # Mapping of SARIF `level` to severity when `security-severity` (CVSS) is absent.
@@ -72,7 +72,7 @@ def parse_sarif(
     if not path.is_file():
         return []
     try:
-        document = json.loads(read_input_text(path))
+        document = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
     if not isinstance(document, dict):

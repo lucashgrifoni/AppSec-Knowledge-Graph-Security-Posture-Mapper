@@ -14,7 +14,7 @@ from appsec_kg.infrastructure.graph.networkx_graph import (
     build_graph_from_bundle,
     graph_metadata_from_bundle,
 )
-from appsec_kg.infrastructure.parsers._common import read_input_text
+from appsec_kg.infrastructure.parsers._common import read_input_text, reject_unpaired_surrogates
 from appsec_kg.observability import get_logger
 
 _logger = get_logger("graph")
@@ -84,6 +84,7 @@ class GraphService:
                 f"{path} is not valid JSON: {type(exc).__name__}: {exc}",
                 hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
             ) from exc
+        reject_unpaired_surrogates(path, raw, payload)
         if not isinstance(payload, dict):
             raise ParseError(
                 f"{path} is not an appsec-kg graph: expected a JSON object, "

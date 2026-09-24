@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import json
+import re
 import reprlib
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -26,6 +28,7 @@ __all__ = [
     "ParseError",
     "compute_finding_fingerprint",
     "input_errors_as_parse_error",
+    "load_json",
     "load_yaml",
     "make_provenance",
     "parse_bool",
@@ -33,6 +36,7 @@ __all__ = [
     "parse_optional_datetime",
     "parser_entrypoint",
     "read_input_text",
+    "reject_unpaired_surrogates",
     "safe_load_yaml",
     "short_repr",
 ]
@@ -157,6 +161,56 @@ def read_input_text(path: Path) -> str:
         ) from exc
 
 
+# A JSON `\ud800` or YAML `\ud800` / `\U0000D800` escape: the only way a surrogate gets into
+# a document, since the text itself is valid UTF-8. Also matches escaped valid pairs and an
+# escaped backslash before `ud800`, which the check below then accepts.
+_SURROGATE_ESCAPE = re.compile(r"\\(?:u|U0000)[dD][89a-fA-F]")
+
+
+def reject_unpaired_surrogates(path: object, text: str, document: Any) -> None:
+    """Refuse a document holding a string with an unpaired UTF-16 surrogate.
+
+    An escape in ``\\ud800``-``\\udfff`` that is not half of a valid pair decodes to a str
+    Python holds but cannot encode as UTF-8. Every check passed it (``validate`` exited
+    0), then ``ingest`` crashed writing ``graph.json``. PyYAML never joins an escaped pair,
+    so in YAML any surrogate escape is refused.
+    """
+    if not _SURROGATE_ESCAPE.search(text):
+        return
+    pending = [document]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            try:
+                item.encode("utf-8")
+            except UnicodeEncodeError:
+                raise ParseError(
+                    f"{path}: not valid Unicode: {short_repr(item)} holds an unpaired "
+                    "UTF-16 surrogate (an escape in \\ud800-\\udfff)",
+                    hint=(
+                        "Write the character itself. In JSON a surrogate escape must be half "
+                        "of a valid pair; in YAML write \\U0001F600, not \\ud83d\\ude00."
+                    ),
+                ) from None
+        elif isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, list | tuple | set):
+            pending.extend(item)
+
+
+def load_json(path: Path) -> Any:
+    """Read an input file with :func:`read_input_text` and decode it as JSON.
+
+    Raises ``json.JSONDecodeError`` for invalid JSON, as ``json.loads`` does, and a
+    ParseError for an unpaired surrogate (:func:`reject_unpaired_surrogates`).
+    """
+    text = read_input_text(path)
+    document = json.loads(text)
+    reject_unpaired_surrogates(path, text, document)
+    return document
+
+
 class _NoAliasSafeLoader(yaml.SafeLoader):
     """``yaml.SafeLoader`` that refuses aliases (``*name``).
 
@@ -257,6 +311,7 @@ def load_yaml(path: Path) -> dict[str, Any]:
         data = safe_load_yaml(text) or {}
     except yaml.YAMLError as exc:
         raise ParseError(f"{path}: invalid YAML: {exc}") from exc
+    reject_unpaired_surrogates(path, text, data)
     if not isinstance(data, dict):
         raise ParseError(f"{path}: root document must be a mapping, got {type(data).__name__}")
     return data

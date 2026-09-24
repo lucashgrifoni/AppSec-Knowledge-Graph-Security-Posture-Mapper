@@ -16,10 +16,10 @@ from appsec_kg.domain.entities import Vulnerability
 from appsec_kg.domain.enums import Severity
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
+    load_json,
     make_provenance,
     parse_optional_datetime,
     parser_entrypoint,
-    read_input_text,
 )
 
 
@@ -133,7 +133,7 @@ def parse_osv(path: Path, *, ingested_at: datetime, source_path: str) -> OsvResu
     if not path.is_file():
         return OsvResult()
     try:
-        document = json.loads(read_input_text(path))
+        document = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 

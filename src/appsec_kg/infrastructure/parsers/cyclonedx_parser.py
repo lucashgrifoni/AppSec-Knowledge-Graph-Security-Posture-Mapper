@@ -13,10 +13,10 @@ from appsec_kg.domain.entities import Artifact, Dependency, Sbom, Vulnerability
 from appsec_kg.domain.enums import Severity
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
+    load_json,
     make_provenance,
     parse_optional_datetime,
     parser_entrypoint,
-    read_input_text,
     short_repr,
 )
 
@@ -72,7 +72,7 @@ def parse_cyclonedx(
     if not path.is_file():
         return CycloneDXResult(None, [], [], {})
     try:
-        document = json.loads(read_input_text(path))
+        document = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
     if not isinstance(document, dict):

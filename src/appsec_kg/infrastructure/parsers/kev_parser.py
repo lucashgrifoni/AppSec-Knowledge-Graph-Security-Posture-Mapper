@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from appsec_kg.errors import ParseError
-from appsec_kg.infrastructure.parsers._common import parser_entrypoint, read_input_text
+from appsec_kg.infrastructure.parsers._common import load_json, parser_entrypoint
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ def load_kev_feed(path: Path) -> dict[str, KevEntry]:
     if not path.is_file():
         raise ParseError(f"KEV feed not found: {path}")
     try:
-        payload = json.loads(read_input_text(path))
+        payload = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 

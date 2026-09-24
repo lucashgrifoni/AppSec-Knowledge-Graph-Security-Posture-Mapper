@@ -22,10 +22,10 @@ from appsec_kg.domain.entities import VexStatement
 from appsec_kg.domain.enums import VexJustification, VexState
 from appsec_kg.errors import ParseError
 from appsec_kg.infrastructure.parsers._common import (
+    load_json,
     make_provenance,
     parse_optional_datetime,
     parser_entrypoint,
-    read_input_text,
 )
 
 _VALID_STATES = {state.value for state in VexState}
@@ -188,7 +188,7 @@ def parse_vex(path: Path, *, ingested_at: datetime, source_path: str) -> list[Ve
     if not path.is_file():
         return []
     try:
-        payload = json.loads(read_input_text(path))
+        payload = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 

@@ -20,10 +20,10 @@ from appsec_kg.domain.enums import FindingStatus, Severity
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
     compute_finding_fingerprint,
+    load_json,
     make_provenance,
     parse_optional_datetime,
     parser_entrypoint,
-    read_input_text,
 )
 
 _SEVERITY_BY_LABEL: dict[str, Severity] = {
@@ -55,7 +55,7 @@ def _severity_from_label(value: object) -> Severity:
 
 def _load_json(path: Path) -> Any:
     try:
-        return json.loads(read_input_text(path))
+        return load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 

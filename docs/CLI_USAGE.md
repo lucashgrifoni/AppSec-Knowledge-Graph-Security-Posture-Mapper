@@ -236,6 +236,10 @@ the EPSS/KEV/OpenCRE feeds, `graph.json` and the gate policy.
 
 - The file must be UTF-8 and at most 64 MiB. A larger file, or one in another encoding, is
   refused. Windows PowerShell 5.1 writes UTF-16 when output is redirected with `>`.
+- Strings must be valid Unicode. A JSON or YAML escape for an unpaired UTF-16 surrogate
+  (`"\ud800"` to `"\udfff"` outside a valid JSON pair) is refused, wherever it appears in the
+  file. YAML does not join escaped pairs: write a character beyond U+FFFF as `"\U0001F600"`,
+  or as the character itself.
 - YAML aliases (`*name`) are refused: a few hundred bytes of nested aliases can expand into
   billions of values. An anchor (`&name`) that nothing refers to is still accepted.
 - The boolean fields `enforced` (controls) and `has_sbom`, `has_code_scanning`,
