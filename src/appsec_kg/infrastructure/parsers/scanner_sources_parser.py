@@ -54,7 +54,8 @@ def parse_scanner_sources(path: Path) -> dict[str, ScannerSource]:
         )
         if link.application_id is None and link.repository_id is None:
             raise ParseError(
-                f"{path}: sources[{idx}] ({file_name}) must declare application_id or repository_id"
+                f"{path}: sources[{idx}] ({short_repr(file_name)}) must declare "
+                "application_id or repository_id"
             )
         if file_name in sources:
             raise ParseError(f"{path}: sources[{idx}] repeats file {short_repr(file_name)}")

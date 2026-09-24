@@ -16,7 +16,12 @@ from appsec_kg.domain.enums import EntityKind, FindingStatus
 from appsec_kg.domain.gate_policy import GatePolicy, GateRule
 from appsec_kg.errors import GateError, GateNotEvaluatedError, ParseError, UnknownQueryError
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
-from appsec_kg.infrastructure.parsers._common import read_input_text, safe_load_yaml, short_repr
+from appsec_kg.infrastructure.parsers._common import (
+    input_errors_as_parse_error,
+    read_input_text,
+    safe_load_yaml,
+    short_repr,
+)
 
 _SEVERITY_RANK: dict[str, int] = {
     "info": 0,
@@ -162,8 +167,12 @@ def load_policy(path: Path) -> GatePolicy:
             hint=f"Pass a YAML policy file via --policy. {_POLICY_SCHEMA_HINT}",
         )
     try:
-        raw = safe_load_yaml(read_input_text(path)) or {}
-    except ParseError as exc:  # over the input size limit, or not UTF-8
+        # PyYAML builds some values with a plain ValueError / KeyError / AttributeError
+        # (`2026-02-30`, `!!int abc`, an integer over 4300 digits) and recurses on nesting;
+        # the conversion turns those into a ParseError like any workspace YAML.
+        with input_errors_as_parse_error(path):
+            raw = safe_load_yaml(read_input_text(path)) or {}
+    except ParseError as exc:  # over the size limit, not UTF-8, or a value PyYAML cannot build
         raise GateError(str(exc), code="GATE_ERROR", hint=exc.hint) from exc
     except yaml.YAMLError as exc:
         raise GateError(f"{path}: invalid YAML: {exc}", code="GATE_ERROR") from exc

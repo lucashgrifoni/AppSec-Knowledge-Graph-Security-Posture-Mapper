@@ -81,9 +81,25 @@ def _load_csv(path: Path) -> dict[str, EpssScore]:
 
     body = "\n".join(lines[cursor:])
     reader = csv.DictReader(body.splitlines())
+    try:
+        return _read_csv_rows(path, reader, observed_at)
+    except csv.Error as exc:
+        # csv.Error (a field over the csv module's 131072-character limit) is not a
+        # ValueError, so the parser_entrypoint conversion does not see it. The underlying
+        # csv reader's line_num counts the failing line too (DictReader's lags one row);
+        # it starts at the header, after the lines skipped above.
+        raise ParseError(
+            f"{path}: line {cursor + reader.reader.line_num}: invalid CSV: {exc}"
+        ) from exc
+
+
+def _read_csv_rows(
+    path: Path, reader: csv.DictReader[str], observed_at: datetime
+) -> dict[str, EpssScore]:
     if not reader.fieldnames or not _CSV_REQUIRED_FIELDS.issubset(set(reader.fieldnames)):
         raise ParseError(
-            f"{path}: EPSS CSV header must include cve,epss,percentile; got {reader.fieldnames}"
+            f"{path}: EPSS CSV header must include cve,epss,percentile; "
+            f"got {short_repr(reader.fieldnames)}"
         )
 
     scores: dict[str, EpssScore] = {}

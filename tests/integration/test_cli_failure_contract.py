@@ -100,6 +100,28 @@ def test_invalid_policy_reports_readable_field_errors(graph_path: Path, tmp_path
     assert "errors.pydantic.dev" not in result.output
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        'version: "1.0"\nnote: 2026-02-30\nrules: []\n',
+        "rules: " + "[" * 5000 + "]" * 5000 + "\n",
+    ],
+    ids=["invalid_date", "deep_nesting"],
+)
+def test_policy_value_yaml_cannot_build_is_a_configuration_error(
+    graph_path: Path, tmp_path: Path, body: str
+) -> None:
+    """PyYAML raises a plain ValueError / RecursionError here; it used to exit 1 ("violated")."""
+    policy = tmp_path / "policy.yaml"
+    policy.write_text(body, encoding="utf-8")
+
+    result = runner.invoke(app, ["gate", str(graph_path), "--policy", str(policy)])
+
+    assert result.exit_code == 2, result.output
+    assert "GATE_ERROR" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
 def test_real_gate_violation_still_exits_one(graph_path: Path) -> None:
     """The fail-closed work must not disturb the ordinary violated-policy verdict."""
     result = runner.invoke(app, ["gate", str(graph_path), "--policy", str(POLICY)])
@@ -126,6 +148,18 @@ def test_real_gate_violation_still_exits_one(graph_path: Path) -> None:
         ("node_without_kind", '{"nodes": [{"id": "x"}]}'),
         ("node_numeric_id", '{"nodes": [{"id": 1, "kind": "application"}]}'),
         ("edge_not_an_object", '{"nodes": [], "edges": [1]}'),
+        # The decoder rejects these with RecursionError / ValueError, not JSONDecodeError.
+        # (Explicit ids: a 200 KB id overflows PYTEST_CURRENT_TEST on Windows.)
+        pytest.param(
+            "deep_nesting",
+            '{"nodes": ' + "[" * 100_000 + "]" * 100_000 + ', "edges": []}',
+            id="deep_nesting",
+        ),
+        pytest.param(
+            "integer_over_4300_digits",
+            '{"nodes": [], "edges": [], "x": ' + "1" * 5000 + "}",
+            id="integer_over_4300_digits",
+        ),
     ],
 )
 def test_malformed_graph_is_a_parse_error(name: str, content: str | bytes, tmp_path: Path) -> None:
@@ -201,6 +235,22 @@ def test_malformed_workspace_file_is_a_parse_error(
         args += ["--out", str(tmp_path / "graph.json")]
 
     result = runner.invoke(app, args)
+
+    assert result.exit_code == 2, result.output
+    assert "PARSE_ERROR" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_epss_feed_with_an_oversized_csv_field_is_a_parse_error(tmp_path: Path) -> None:
+    """csv.Error is not a ValueError: it escaped as a traceback with exit 1."""
+    feed = tmp_path / "epss.csv"
+    feed.write_text(
+        "cve,epss,percentile\nCVE-2020-11023," + "0" * 200_000 + ",0.5\n", encoding="utf-8"
+    )
+
+    result = runner.invoke(
+        app, ["ingest", str(DEMO), "--epss-feed", str(feed), "--out", str(tmp_path / "g.json")]
+    )
 
     assert result.exit_code == 2, result.output
     assert "PARSE_ERROR" in result.output

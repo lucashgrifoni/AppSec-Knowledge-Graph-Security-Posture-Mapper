@@ -29,9 +29,11 @@ from appsec_kg.infrastructure.parsers import _common
 from appsec_kg.infrastructure.parsers.catalog_parser import parse_applications
 from appsec_kg.infrastructure.parsers.controls_parser import parse_controls
 from appsec_kg.infrastructure.parsers.cyclonedx_parser import parse_cyclonedx
+from appsec_kg.infrastructure.parsers.epss_parser import load_epss_feed
 from appsec_kg.infrastructure.parsers.kev_parser import load_kev_feed
 from appsec_kg.infrastructure.parsers.pipeline_parser import parse_pipelines
 from appsec_kg.infrastructure.parsers.sarif_parser import parse_sarif
+from appsec_kg.infrastructure.parsers.scanner_sources_parser import parse_scanner_sources
 
 NOW = datetime(2026, 4, 24, tzinfo=UTC)
 KW: dict[str, Any] = {"ingested_at": NOW, "source_path": "x"}
@@ -151,6 +153,21 @@ def test_missing_required_field_message_is_unchanged(tmp_path: Path) -> None:
         ("node_without_kind", '{"nodes": [{"id": "x"}]}', "nodes[0]"),
         ("node_unknown_kind", '{"nodes": [{"id": "x", "kind": "bogus"}]}', "nodes[0]"),
         ("edge_not_an_object", '{"nodes": [], "edges": [1]}', "edges[0]"),
+        # Rejected by the JSON decoder itself, but as RecursionError / ValueError, which
+        # escaped the JSONDecodeError handler: traceback, exit 1.
+        # (Explicit ids: a 200 KB id overflows PYTEST_CURRENT_TEST on Windows.)
+        pytest.param(
+            "deep_nesting",
+            '{"nodes": ' + "[" * 100_000 + "]" * 100_000 + ', "edges": []}',
+            "not valid JSON",
+            id="deep_nesting",
+        ),
+        pytest.param(
+            "integer_over_4300_digits",
+            '{"nodes": [], "edges": [], "x": ' + "1" * 5000 + "}",
+            "not valid JSON",
+            id="integer_over_4300_digits",
+        ),
     ],
 )
 def test_malformed_graph_names_file_and_entry(
@@ -203,17 +220,87 @@ def test_gate_policy_that_is_not_utf8_is_a_gate_error(tmp_path: Path) -> None:
         load_policy(policy)
 
 
-def test_error_message_does_not_echo_a_huge_value(tmp_path: Path) -> None:
-    huge = "x" * 200_000
-    path = _write(
-        tmp_path / "applications.yaml",
-        APPLICATION.format(id="app:a", extra=f"    criticality: {huge}\n"),
-    )
+@pytest.mark.parametrize(
+    "body",
+    [
+        'version: "1.0"\nnote: 2026-02-30\nrules: []\n',  # ValueError: day is out of range
+        "version: !!int abc\nrules: []\n",  # ValueError from int()
+        "version: !!bool abc\nrules: []\n",  # KeyError
+        "note: !!timestamp abc\nrules: []\n",  # AttributeError
+        "version: " + "1" * 5000 + "\nrules: []\n",  # ValueError: over 4300 digits
+        "rules: " + "[" * 5000 + "]" * 5000 + "\n",  # RecursionError
+    ],
+    ids=["invalid_date", "bad_int_tag", "bad_bool_tag", "bad_timestamp_tag", "huge_int", "deep"],
+)
+def test_gate_policy_value_pyyaml_cannot_build_is_a_gate_error(tmp_path: Path, body: str) -> None:
+    # Only ParseError and yaml.YAMLError were caught: these escaped with a traceback and
+    # exit 1, which for `gate` means "policy violated".
+    policy = _write(tmp_path / "policy.yaml", body)
 
-    with pytest.raises(ParseError, match="criticality") as info:
-        parse_applications(path, **KW)
+    with pytest.raises(GateError) as info:
+        load_policy(policy)
+
+    assert info.value.code == "GATE_ERROR"
+    assert str(policy) in str(info.value)
+    assert len(str(info.value)) < 1_000
+
+
+@pytest.mark.parametrize(
+    ("parse", "file_name", "body", "match"),
+    [
+        (
+            _parse(parse_applications),
+            "applications.yaml",
+            APPLICATION.format(id="app:a", extra=f"    criticality: {'x' * 200_000}\n"),
+            "criticality",
+        ),
+        # The header list and the file name were echoed whole.
+        (load_epss_feed, "epss.csv", "a," * 200_000 + "b\n", "header must include"),
+        (
+            parse_scanner_sources,
+            "sources.yaml",
+            f"sources:\n  - file: {'x' * 200_000}\n",
+            "must declare application_id or repository_id",
+        ),
+    ],
+    ids=["catalog_value", "epss_header", "sources_file_name"],
+)
+def test_error_message_does_not_echo_a_huge_value(
+    tmp_path: Path, parse: Callable[[Path], Any], file_name: str, body: str, match: str
+) -> None:
+    path = _write(tmp_path / file_name, body)
+
+    with pytest.raises(ParseError, match=match) as info:
+        parse(path)
 
     assert len(str(info.value)) < 1_000
+
+
+@pytest.mark.parametrize(
+    ("body", "line"),
+    [
+        ("cve,epss,percentile\nCVE-2020-11023," + "0" * 200_000 + ",0.5\n", "line 2"),
+        ("cve,epss,percentile," + "h" * 200_000 + "\nCVE-2020-11023,0.1,0.5,x\n", "line 1"),
+        (
+            "#model_version:v1,score_date:2026-05-15T00:00:00+0000\n"
+            "cve,epss,percentile\nCVE-2020-11023," + "0" * 200_000 + ",0.5\n",
+            "line 3",
+        ),
+    ],
+    ids=["row", "header", "row_after_comment"],
+)
+def test_epss_csv_field_over_the_csv_limit_is_a_parse_error(
+    tmp_path: Path, body: str, line: str
+) -> None:
+    # The csv module raises csv.Error, which is not a ValueError: it escaped the
+    # conversion to ParseError and `ingest --epss-feed` ended in a traceback, exit 1.
+    path = _write(tmp_path / "epss.csv", body)
+
+    with pytest.raises(ParseError, match="field larger than field limit") as info:
+        load_epss_feed(path)
+
+    assert str(path) in str(info.value)
+    assert line in str(info.value)
 
 
 def test_input_size_limit_is_64_mib() -> None:

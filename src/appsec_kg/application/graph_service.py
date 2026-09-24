@@ -76,6 +76,14 @@ class GraphService:
                 f"{path} is not valid JSON: {exc}",
                 hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
             ) from exc
+        except (ValueError, RecursionError) as exc:
+            # The decoder raises these, not JSONDecodeError, for an integer over Python's
+            # 4300-digit limit and for nesting deeper than the interpreter recurses. Their
+            # messages are fixed text: nothing from the file is echoed.
+            raise ParseError(
+                f"{path} is not valid JSON: {type(exc).__name__}: {exc}",
+                hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+            ) from exc
         if not isinstance(payload, dict):
             raise ParseError(
                 f"{path} is not an appsec-kg graph: expected a JSON object, "
