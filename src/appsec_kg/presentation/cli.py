@@ -11,6 +11,7 @@ from typing import Any, NoReturn
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from appsec_kg import __version__
@@ -158,10 +159,14 @@ def _write_payload(out: Path, payload: str, *, sources: tuple[Path, ...] = ()) -
 
 
 def _handle_error(exc: AppSecKgError) -> NoReturn:
-    """Render an AppSecKgError consistently and exit with its mapped code."""
-    error_console.print(f"[bold red]\\[{exc.code}][/bold red] {exc}")
+    """Render an AppSecKgError consistently and exit with its mapped code.
+
+    Messages echo input values, so they are escaped: Rich would otherwise read `[/x]` in a
+    value as a closing tag (MarkupError, a traceback) and swallow `[bold]`.
+    """
+    error_console.print(f"[bold red]\\[{exc.code}][/bold red] {escape(str(exc))}")
     if exc.hint:
-        error_console.print(f"[dim]hint: {exc.hint}[/dim]")
+        error_console.print(f"[dim]hint: {escape(exc.hint)}[/dim]")
     exit_code = _EXIT_CODE_BY_ERROR_CODE.get(exc.code, 1)
     raise typer.Exit(code=exit_code)
 
@@ -398,12 +403,13 @@ def _print_issues(issues) -> None:  # noqa: ANN001 - accepts Sequence[Validation
     table.add_column("Message")
     for issue in issues:
         color = {"error": "red", "warning": "yellow", "info": "blue"}[issue.level]
+        # Cells are markup too; ids, paths and messages carry workspace values.
         table.add_row(
             f"[{color}]{issue.level}[/{color}]",
-            issue.code,
-            issue.source_path or "",
-            issue.entity_id or "",
-            issue.message,
+            escape(issue.code),
+            escape(issue.source_path or ""),
+            escape(issue.entity_id or ""),
+            escape(issue.message),
         )
     console.print(table)
 

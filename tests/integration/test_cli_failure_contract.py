@@ -16,6 +16,7 @@ Three defect classes are pinned here:
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -253,6 +254,47 @@ def test_malformed_workspace_file_is_a_parse_error(
     assert result.exit_code == 2, result.output
     assert "PARSE_ERROR" in result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+@pytest.mark.parametrize("value", ["[/x]", "[bold]oops"])
+@pytest.mark.parametrize("command", ["validate", "ingest"])
+def test_error_message_is_printed_literally_not_as_markup(
+    command: str, value: str, tmp_path: Path
+) -> None:
+    """Rich parsed the echoed value as markup: `[/x]` crashed the CLI with MarkupError
+    (traceback, exit 1) and `[bold]` vanished, hiding the value that was wrong."""
+    target = tmp_path / "ws" / "catalog" / "applications.yaml"
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "applications:\n  - id: app:a\n    name: A\n    observed_at: '2026-01-01T00:00:00Z'\n"
+        f'    criticality: "{value}"\n',
+        encoding="utf-8",
+    )
+    args = [command, str(tmp_path / "ws")]
+    if command == "ingest":
+        args += ["--out", str(tmp_path / "graph.json")]
+
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 2, result.output
+    assert "PARSE_ERROR" in result.output
+    assert f"'{value}'" in result.output
+
+
+def test_validation_issues_are_printed_literally_not_as_markup(tmp_path: Path) -> None:
+    """An unresolved `owner_id: "[/x]"` is a warning; rendering it crashed `validate`."""
+    workspace = tmp_path / "ws"
+    shutil.copytree(DEMO, workspace)
+    repositories = workspace / "catalog" / "repositories.yaml"
+    text = repositories.read_text(encoding="utf-8")
+    edited = text.replace("owner_id: owner:payments-team", 'owner_id: "[/x]"', 1)
+    assert edited != text
+    repositories.write_text(edited, encoding="utf-8")
+
+    result = runner.invoke(app, ["validate", str(workspace)])
+
+    assert result.exit_code == 0, result.output
+    assert result.exception is None
 
 
 def test_epss_feed_with_an_oversized_csv_field_is_a_parse_error(tmp_path: Path) -> None:
