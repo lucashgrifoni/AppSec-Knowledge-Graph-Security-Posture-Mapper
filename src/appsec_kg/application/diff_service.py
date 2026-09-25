@@ -12,12 +12,23 @@ from pathlib import Path
 from typing import Any, Literal
 
 from appsec_kg.application.graph_service import GraphService
-from appsec_kg.application.scoring_service import ScoringService
+from appsec_kg.application.scoring_service import (
+    _EPSS_HIGH_THRESHOLD,
+    _EPSS_MEDIUM_THRESHOLD,
+    ScoringService,
+)
 from appsec_kg.domain.entities import Finding, Vulnerability
-from appsec_kg.domain.enums import EntityKind, Severity
+from appsec_kg.domain.enums import SEVERITY_ORDER, EntityKind, FindingStatus, Severity
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
 
 FailOn = Literal["never", "regressions", "any-change"]
+
+# A finding in one of these states carries no open risk. Leaving one of them for any
+# other state reopens the finding.
+_CLOSED_FINDING_STATUSES: frozenset[FindingStatus] = frozenset(
+    {FindingStatus.RESOLVED, FindingStatus.ACCEPTED_RISK, FindingStatus.FALSE_POSITIVE}
+)
+_SEVERITY_RANK: dict[str, int] = {"info": 0, "regression": 1, "critical_regression": 2}
 
 # Fields that move every run (timestamps, ingestion bookkeeping) and should be
 # ignored when comparing nodes for "interesting" changes.
@@ -140,6 +151,17 @@ def _entity_to_dict(entity: Any) -> dict[str, Any]:
     return payload
 
 
+def _epss_band(score: float | None) -> int:
+    """0 below the scoring's EPSS thresholds (or no EPSS data), 1 medium, 2 high."""
+    if score is None or score < _EPSS_MEDIUM_THRESHOLD:
+        return 0
+    return 2 if score >= _EPSS_HIGH_THRESHOLD else 1
+
+
+def _format_epss(score: float | None) -> str:
+    return "none" if score is None else f"{score:.2f}"
+
+
 class DiffService:
     """Compare two ``graph.json`` snapshots and surface meaningful deltas."""
 
@@ -173,15 +195,9 @@ class DiffService:
                     severity=severity,
                 )
             )
+        # A removed node is never a regression: dropping a finding is an improvement.
         for entity_id in sorted(set(base_by_id) - set(head_by_id)):
             entity = base_by_id[entity_id]
-            severity = "info"
-            if isinstance(entity, Finding) and entity.severity in (
-                Severity.CRITICAL,
-                Severity.HIGH,
-            ):
-                # Treat a removed open critical/high finding as an improvement, not a regression.
-                severity = "info"
             result.entries.append(
                 DiffEntry(
                     kind="node_removed",
@@ -189,7 +205,6 @@ class DiffService:
                     entity_id=entity_id,
                     summary=f"Removed {entity.kind.value} {entity.name!r}",
                     before=_entity_to_dict(entity),
-                    severity=severity,
                 )
             )
         for entity_id in sorted(set(base_by_id) & set(head_by_id)):
@@ -199,15 +214,19 @@ class DiffService:
             after_payload = _entity_to_dict(after)
             if before_payload == after_payload:
                 continue
+            severity, reasons = self._severity_for_changed_node(before, after)
+            summary = f"Changed {after.kind.value}"
+            if reasons:
+                summary += ": " + "; ".join(reasons)
             result.entries.append(
                 DiffEntry(
                     kind="node_changed",
                     entity_kind=after.kind.value,
                     entity_id=entity_id,
-                    summary=f"Changed {after.kind.value}",
+                    summary=summary,
                     before=before_payload,
                     after=after_payload,
-                    severity="info",
+                    severity=severity,
                 )
             )
 
@@ -217,6 +236,48 @@ class DiffService:
         if isinstance(entity, Vulnerability) and entity.kev_listed:
             return "critical_regression"
         return "info"
+
+    def _severity_for_changed_node(self, before: Any, after: Any) -> tuple[str, list[str]]:
+        """Classify an in-place change; return the severity and why it is a regression.
+
+        The score delta alone misses these: a reopened finding adds nothing once its
+        penalty cap is reached, and KEV-listing a VEX-cleared CVE even raises scores.
+        """
+        found: list[tuple[str, str]] = []
+        if isinstance(before, Finding) and isinstance(after, Finding):
+            after_open = after.finding_status not in _CLOSED_FINDING_STATUSES
+            if before.finding_status in _CLOSED_FINDING_STATUSES and after_open:
+                found.append(
+                    (
+                        "regression",
+                        f"reopened: {before.finding_status.value} -> {after.finding_status.value}",
+                    )
+                )
+            if after_open and SEVERITY_ORDER[after.severity] > SEVERITY_ORDER[before.severity]:
+                found.append(
+                    (
+                        "regression",
+                        f"severity raised: {before.severity.value} -> {after.severity.value}",
+                    )
+                )
+        if isinstance(before, Vulnerability) and isinstance(after, Vulnerability):
+            if after.kev_listed and not before.kev_listed:
+                found.append(("critical_regression", "newly KEV-listed"))
+            band_before = _epss_band(before.epss_score)
+            band_after = _epss_band(after.epss_score)
+            if band_after > band_before:
+                threshold = _EPSS_HIGH_THRESHOLD if band_after == 2 else _EPSS_MEDIUM_THRESHOLD
+                found.append(
+                    (
+                        "regression",
+                        f"EPSS rose past the {threshold} scoring threshold: "
+                        f"{_format_epss(before.epss_score)} -> {_format_epss(after.epss_score)}",
+                    )
+                )
+        if not found:
+            return "info", []
+        severity = max((s for s, _ in found), key=_SEVERITY_RANK.__getitem__)
+        return severity, [reason for _, reason in found]
 
     def _diff_edges(self, base: SecurityGraph, head: SecurityGraph, result: DiffResult) -> None:
         base_ids = set(base.relationships)
