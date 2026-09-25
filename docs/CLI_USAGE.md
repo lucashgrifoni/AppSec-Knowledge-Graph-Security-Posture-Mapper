@@ -165,7 +165,29 @@ appsec-kg diff ./build/old.json ./build/new.json --fail-on any-change    # exit 
 appsec-kg diff ./build/old.json ./build/new.json --fail-on never         # always exit 0
 ```
 
-A regression is one of: new critical/high finding, new KEV-listed vulnerability reachable from an app, or a score drop of `>= 5` points. `--format` accepts `table` (default), `json`, `markdown`.
+`--format` accepts `table` (default), `json`, `markdown`.
+
+`--fail-on regressions` exits 1 when at least one entry is a `regression` or a
+`critical_regression` (the `severity` field in JSON, a `!` in the table, the *Regressions*
+section in Markdown). These entries count:
+
+| Entry | Change between base and head | Severity |
+| --- | --- | --- |
+| `node_added` | a finding of severity `critical` or `high` | `regression` |
+| `node_added` | a vulnerability with `kev_listed: true` | `critical_regression` |
+| `node_changed` | a finding reopened: its status leaves `resolved`, `accepted_risk` or `false_positive` for `open`, `triaged` or `in_progress` | `regression` |
+| `node_changed` | a finding's severity raised while it is `open`, `triaged` or `in_progress` | `regression` |
+| `node_changed` | a vulnerability's `kev_listed` going from `false` to `true` | `critical_regression` |
+| `node_changed` | a vulnerability's EPSS score crossing a scoring threshold upwards: `0.3` or `0.7`, the same thresholds `SCR-EPSS` uses (no EPSS score counts as below `0.3`) | `regression` |
+| `score_changed` | an application's score dropping by 3 points or more (an application missing from the head graph scores 0) | `regression` |
+
+Everything else is `info` and passes: removed nodes, added or removed edges, a finding
+resolved or its severity lowered, `kev_listed` going back to `false`, EPSS falling or moving
+within a band, a score drop of 1 or 2 points, and any other field change. A `node_changed`
+regression names its reason in the summary, e.g. `Changed finding: reopened: resolved -> open`.
+
+Node entries are classified from the node alone. A KEV-listed vulnerability counts even when
+a VEX statement clears it, although `SCR-KEV` then skips it in the score.
 
 ### `gate <graph> --policy gate.yaml`
 
