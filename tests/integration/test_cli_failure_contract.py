@@ -10,13 +10,17 @@ Three defect classes are pinned here:
   `JSONDecodeError`/`AttributeError` traceback and exited 1 — the code CI reads as
   "regression detected" rather than "bad input".
 * **`--out` destroyed data.** Pointing `--out` at the input graph overwrote it, exited 0
-  and printed "wrote ...".
+  and printed "wrote ...". The first guard covered the payload writes only: `report`,
+  `badge`, `export`, `gate --sarif-out` and `ingest` still wrote over their inputs or
+  crashed on a directory, and a write that failed exited 1 ("violated", "regression").
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
 from pathlib import Path
 
 import pytest
@@ -363,6 +367,369 @@ def test_out_onto_a_directory_is_an_actionable_error(graph_path: Path, tmp_path:
     assert result.exit_code == 2, result.output
     assert "must be a file path, not a directory" in result.output
     assert "Permission denied" not in result.output
+
+
+# Every command that writes a file, as (argv, file that must survive) built from the input
+# graph `g`, the gate policy `p` and a scratch directory `t` holding a copy of the demo
+# workspace (`t / "ws"`) and an EPSS feed (`t / "epss.csv"`).
+_OVERWRITE_CASES = {
+    "query_out_graph": lambda g, p, t: (
+        ["query", str(g), "repositories-without-owner", "--format", "json", "--out", str(g)],
+        g,
+    ),
+    "score_out_graph": lambda g, p, t: (["score", str(g), "--format", "json", "--out", str(g)], g),
+    "explain_out_graph": lambda g, p, t: (
+        ["explain", str(g), "app:payments-api", "--format", "json", "--out", str(g)],
+        g,
+    ),
+    "gate_out_graph": lambda g, p, t: (
+        ["gate", str(g), "--policy", str(p), "--format", "json", "--out", str(g)],
+        g,
+    ),
+    "gate_out_policy": lambda g, p, t: (
+        ["gate", str(g), "--policy", str(p), "--format", "json", "--out", str(p)],
+        p,
+    ),
+    "gate_sarif_out_graph": lambda g, p, t: (
+        ["gate", str(g), "--policy", str(p), "--sarif-out", str(g)],
+        g,
+    ),
+    "gate_sarif_out_policy": lambda g, p, t: (
+        ["gate", str(g), "--policy", str(p), "--sarif-out", str(p)],
+        p,
+    ),
+    "report_markdown_out_graph": lambda g, p, t: (["report", str(g), "--out", str(g)], g),
+    "report_html_out_graph": lambda g, p, t: (
+        ["report", str(g), "--format", "html", "--out", str(g)],
+        g,
+    ),
+    "badge_out_graph": lambda g, p, t: (["badge", str(g), "--out", str(g)], g),
+    "export_json_out_graph": lambda g, p, t: (
+        ["export", str(g), "--format", "json", "--out", str(g)],
+        g,
+    ),
+    "export_csv_out_graph": lambda g, p, t: (
+        ["export", str(g), "--format", "csv", "--out", str(g)],
+        g,
+    ),
+    "ingest_out_workspace_file": lambda g, p, t: (
+        ["ingest", str(t / "ws"), "--out", str(t / "ws" / "catalog" / "applications.yaml")],
+        t / "ws" / "catalog" / "applications.yaml",
+    ),
+    "ingest_out_findings_file": lambda g, p, t: (
+        ["ingest", str(t / "ws"), "--out", str(t / "ws" / "findings" / "code-scanning.sarif")],
+        t / "ws" / "findings" / "code-scanning.sarif",
+    ),
+    "ingest_out_feed": lambda g, p, t: (
+        ["ingest", str(t / "ws"), "--epss-feed", str(t / "epss.csv"), "--out", str(t / "epss.csv")],
+        t / "epss.csv",
+    ),
+}
+
+
+@pytest.fixture
+def scratch(graph_path: Path, tmp_path: Path) -> tuple[Path, Path, Path]:
+    """A private copy of the graph, the policy and the demo workspace, plus an EPSS feed."""
+    graph = tmp_path / "graph.json"
+    graph.write_bytes(graph_path.read_bytes())
+    policy = tmp_path / "gate.yaml"
+    policy.write_bytes(POLICY.read_bytes())
+    shutil.copytree(DEMO, tmp_path / "ws")
+    epss = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "epss_demo.csv"
+    (tmp_path / "epss.csv").write_bytes(epss.read_bytes())
+    return graph, policy, tmp_path
+
+
+@pytest.mark.parametrize("case", sorted(_OVERWRITE_CASES))
+def test_no_write_overwrites_a_file_the_command_reads(
+    case: str, scratch: tuple[Path, Path, Path]
+) -> None:
+    """Only the payload writes were guarded: `report` and `badge` overwrote the graph with
+    exit 0, `gate --sarif-out` overwrote it before exiting 1, and `export --format csv`
+    onto the graph crashed with a FileExistsError traceback."""
+    argv, victim = _OVERWRITE_CASES[case](*scratch)
+    before = victim.read_bytes()
+
+    result = runner.invoke(app, argv)
+
+    assert result.exit_code == 2, result.output
+    assert "INVALID_OUTPUT_PATH" in result.output
+    assert victim.read_bytes() == before, f"{victim.name} was modified"
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+_DIRECTORY_CASES = {
+    "query": lambda g, p, d: [
+        "query",
+        str(g),
+        "repositories-without-owner",
+        "--format",
+        "json",
+        "--out",
+        str(d),
+    ],
+    "explain": lambda g, p, d: ["explain", str(g), "app:payments-api", "--out", str(d)],
+    "diff": lambda g, p, d: ["diff", str(g), str(g), "--format", "json", "--out", str(d)],
+    "gate_out": lambda g, p, d: ["gate", str(g), "--policy", str(p), "--out", str(d)],
+    "gate_sarif_out": lambda g, p, d: ["gate", str(g), "--policy", str(p), "--sarif-out", str(d)],
+    "report": lambda g, p, d: ["report", str(g), "--out", str(d)],
+    "badge": lambda g, p, d: ["badge", str(g), "--out", str(d)],
+    "export_json": lambda g, p, d: ["export", str(g), "--format", "json", "--out", str(d)],
+    "ingest": lambda g, p, d: ["ingest", str(DEMO), "--out", str(d)],
+}
+
+
+@pytest.mark.parametrize("case", sorted(_DIRECTORY_CASES))
+def test_every_file_write_onto_a_directory_is_an_actionable_error(
+    case: str, graph_path: Path, tmp_path: Path
+) -> None:
+    """Outside the payload writes a directory target raised PermissionError: traceback, exit 1."""
+    target = tmp_path / "a-directory"
+    target.mkdir()
+
+    result = runner.invoke(app, _DIRECTORY_CASES[case](graph_path, POLICY, target))
+
+    assert result.exit_code == 2, result.output
+    assert "INVALID_OUTPUT_PATH" in result.output
+    assert "must be a file path, not a directory" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert list(target.iterdir()) == []
+
+
+def test_gate_out_and_sarif_out_on_one_file_is_refused(graph_path: Path, tmp_path: Path) -> None:
+    """The SARIF file used to overwrite the payload written a moment before, in silence."""
+    target = tmp_path / "gate.out"
+
+    result = runner.invoke(
+        app,
+        [
+            "gate",
+            str(graph_path),
+            "--policy",
+            str(POLICY),
+            "--format",
+            "json",
+            "--out",
+            str(target),
+            "--sarif-out",
+            str(tmp_path / "." / "gate.out"),
+        ],
+    )
+
+    assert result.exit_code == 2, result.output
+    assert "INVALID_OUTPUT_PATH" in result.output
+    assert not target.exists(), "an output was written before the clash was reported"
+
+
+def test_gate_checks_sarif_out_before_writing_out(graph_path: Path, tmp_path: Path) -> None:
+    """A bad --sarif-out must not leave a fresh --out behind next to the error."""
+    payload = tmp_path / "gate.json"
+    directory = tmp_path / "a-directory"
+    directory.mkdir()
+
+    result = runner.invoke(
+        app,
+        [
+            "gate",
+            str(graph_path),
+            "--policy",
+            str(POLICY),
+            "--format",
+            "json",
+            "--out",
+            str(payload),
+            "--sarif-out",
+            str(directory),
+        ],
+    )
+
+    assert result.exit_code == 2, result.output
+    assert not payload.exists()
+
+
+_UNWRITABLE_CASES = {
+    "score": lambda g, p, o: ["score", str(g), "--format", "json", "--out", str(o)],
+    # exit 1 from diff means "regression detected"; a write failure must not say that.
+    "diff": lambda g, p, o: ["diff", str(g), str(g), "--format", "json", "--out", str(o)],
+    "gate_out": lambda g, p, o: ["gate", str(g), "--policy", str(p), "--out", str(o)],
+    "gate_sarif_out": lambda g, p, o: ["gate", str(g), "--policy", str(p), "--sarif-out", str(o)],
+    "report": lambda g, p, o: ["report", str(g), "--out", str(o)],
+    "badge": lambda g, p, o: ["badge", str(g), "--out", str(o)],
+    "export_json": lambda g, p, o: ["export", str(g), "--format", "json", "--out", str(o)],
+    "export_csv": lambda g, p, o: ["export", str(g), "--format", "csv", "--out", str(o)],
+    "ingest": lambda g, p, o: ["ingest", str(DEMO), "--out", str(o)],
+}
+
+
+@pytest.mark.parametrize("case", sorted(_UNWRITABLE_CASES))
+def test_a_file_that_cannot_be_written_is_exit_two(
+    case: str, graph_path: Path, tmp_path: Path
+) -> None:
+    """`--out` under a regular file: the parent `mkdir` ran outside the error handling, so
+    it ended in a FileExistsError traceback, and a caught write error was exit 1."""
+    blocker = tmp_path / "a-file"
+    blocker.write_text("not a directory", encoding="utf-8")
+    # `gate --sarif-out` only runs after a verdict; the demo policy is violated (exit 1).
+    result = runner.invoke(app, _UNWRITABLE_CASES[case](graph_path, POLICY, blocker / "out"))
+
+    assert result.exit_code == 2, result.output
+    assert "EXPORT_ERROR" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_a_read_only_out_file_is_exit_two_not_a_regression(
+    graph_path: Path, tmp_path: Path
+) -> None:
+    target = tmp_path / "diff.json"
+    target.write_text("{}", encoding="utf-8")
+    target.chmod(stat.S_IREAD)
+    try:
+        if os.access(target, os.W_OK):  # pragma: no cover - e.g. running as root
+            pytest.skip("the file stays writable for this user")
+        result = runner.invoke(
+            app,
+            ["diff", str(graph_path), str(graph_path), "--format", "json", "--out", str(target)],
+        )
+    finally:
+        target.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    assert result.exit_code == 2, result.output
+    assert "EXPORT_ERROR" in result.output
+
+
+@pytest.mark.parametrize("command", ["report", "badge", "export_json", "gate_sarif_out"])
+def test_out_through_a_hard_link_to_the_graph_is_refused(
+    command: str, scratch: tuple[Path, Path, Path]
+) -> None:
+    """`resolve()` sees two names for one file as two files; `samefile()` does not."""
+    graph, policy, tmp = scratch
+    link = tmp / "link.json"
+    try:
+        os.link(graph, link)
+    except OSError as exc:  # pragma: no cover - file system without hard links
+        pytest.skip(f"no hard links here: {exc}")
+    before = graph.read_bytes()
+    argv = {
+        "report": ["report", str(graph), "--out", str(link)],
+        "badge": ["badge", str(graph), "--out", str(link)],
+        "export_json": ["export", str(graph), "--format", "json", "--out", str(link)],
+        "gate_sarif_out": ["gate", str(graph), "--policy", str(policy), "--sarif-out", str(link)],
+    }[command]
+
+    result = runner.invoke(app, argv)
+
+    assert result.exit_code == 2, result.output
+    assert "INVALID_OUTPUT_PATH" in result.output
+    assert graph.read_bytes() == before
+
+
+def test_out_in_another_letter_case_is_refused_where_names_ignore_case(
+    scratch: tuple[Path, Path, Path],
+) -> None:
+    graph, _, tmp = scratch
+    other_case = tmp / "GRAPH.JSON"
+    if not other_case.exists():
+        pytest.skip("this file system tells GRAPH.JSON from graph.json")
+    before = graph.read_bytes()
+
+    result = runner.invoke(app, ["report", str(graph), "--out", str(other_case)])
+
+    assert result.exit_code == 2, result.output
+    assert graph.read_bytes() == before
+
+
+# --------------------------------------------------------- output defaults and bytes
+
+
+def test_report_html_without_out_is_written_as_html(
+    graph_path: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The default target was `reports/security-posture-report.md` for either format."""
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["report", str(graph_path), "--format", "html"])
+
+    assert result.exit_code == 0, result.output
+    written = tmp_path / "reports" / "security-posture-report.html"
+    assert written.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
+    assert not (tmp_path / "reports" / "security-posture-report.md").exists()
+
+
+def test_report_markdown_without_out_keeps_its_default(
+    graph_path: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["report", str(graph_path)])
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "reports" / "security-posture-report.md").is_file()
+    assert not (tmp_path / "reports" / "security-posture-report.html").exists()
+
+
+def test_export_json_without_out_is_not_a_file_named_csv(
+    graph_path: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The default target was `reports/csv`, the CSV directory's name, for JSON too."""
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["export", str(graph_path), "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    assert not (tmp_path / "reports" / "csv").exists()
+    written = tmp_path / "reports" / "graph.json"
+    assert json.loads(written.read_text(encoding="utf-8")) == json.loads(
+        graph_path.read_text(encoding="utf-8")
+    )
+
+
+def test_export_csv_without_out_keeps_its_default(
+    graph_path: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["export", str(graph_path)])
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "reports" / "csv" / "scores.csv").is_file()
+
+
+@pytest.mark.parametrize(
+    ("case", "name"),
+    [
+        ("export_json", "g.json"),
+        ("report_markdown", "r.md"),
+        ("report_html", "r.html"),
+        ("badge", "b.svg"),
+        ("gate_sarif", "g.sarif"),
+    ],
+)
+def test_written_files_have_the_same_bytes_on_every_platform(
+    case: str, name: str, graph_path: Path, tmp_path: Path
+) -> None:
+    """These writes used text mode, so Windows turned every newline into CRLF."""
+    target = tmp_path / name
+    argv = {
+        "export_json": ["export", str(graph_path), "--format", "json", "--out", str(target)],
+        "report_markdown": ["report", str(graph_path), "--out", str(target)],
+        "report_html": ["report", str(graph_path), "--format", "html", "--out", str(target)],
+        "badge": ["badge", str(graph_path), "--out", str(target)],
+        "gate_sarif": [
+            "gate",
+            str(graph_path),
+            "--policy",
+            str(POLICY),
+            "--sarif-out",
+            str(target),
+        ],
+    }[case]
+
+    result = runner.invoke(app, argv)
+
+    assert target.is_file(), result.output
+    raw = target.read_bytes()
+    assert b"\r\n" not in raw
+    assert b"\n" in raw
 
 
 def test_unknown_entity_is_a_lookup_error_not_a_violation(graph_path: Path) -> None:

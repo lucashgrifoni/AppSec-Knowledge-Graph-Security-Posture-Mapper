@@ -71,7 +71,9 @@ _EXIT_CODE_BY_ERROR_CODE: dict[str, int] = {
     "UNKNOWN_QUERY": 2,
     "GRAPH_NOT_FOUND": 2,
     "SCORING_ERROR": 1,
-    "EXPORT_ERROR": 1,
+    # An output file that cannot be written. Never 1: from `diff` and `gate` that means
+    # "regression detected" / "policy violated", which a failed write says nothing about.
+    "EXPORT_ERROR": 2,
     # A missing or malformed policy is a configuration error like any other (2).
     # Code 3 is reserved for "the gate ran but could not evaluate anything", which a
     # pipeline must not confuse with 1 ("evaluated, and the policy was violated").
@@ -117,8 +119,20 @@ def _status(message: str) -> None:
     error_console.print(message)
 
 
-def _guard_output_path(out: Path, *sources: Path) -> None:
-    """Refuse to write output over the input graph, or onto a directory.
+def _same_file(a: Path, b: Path) -> bool:
+    """True when ``a`` and ``b`` name one file.
+
+    ``resolve()`` alone sees two names for one file as two files: a hard link, or another
+    letter case on a case-insensitive file system that does not canonicalize it (macOS).
+    `samefile()` compares the files themselves, but needs both to exist.
+    """
+    if a.exists() and b.exists():
+        return a.samefile(b)
+    return a.resolve() == b.resolve()
+
+
+def _guard_output_path(out: Path, *sources: Path, option: str = "--out") -> None:
+    """Refuse to write output over a file the command reads, or onto a directory.
 
     ``appsec-kg query ./build/graph.json <q> --out ./build/graph.json`` is an easy slip
     - both arguments are the same kind of path - and it used to overwrite the graph with
@@ -127,37 +141,47 @@ def _guard_output_path(out: Path, *sources: Path) -> None:
     """
     if out.is_dir():
         raise ExportError(
-            f"--out must be a file path, not a directory: {out}",
+            f"{option} must be a file path, not a directory: {out}",
             code="INVALID_OUTPUT_PATH",
-            hint="Pass a file name, e.g. --out ./reports/result.json.",
+            hint=f"Pass a file name, e.g. {option} ./reports/result.json.",
         )
     try:
-        resolved_out = out.resolve()
-        clash = next((s for s in sources if s.resolve() == resolved_out), None)
+        clash = next((s for s in sources if _same_file(out, s)), None)
     except OSError:  # pragma: no cover - unresolvable path, let the write report it
         return
     if clash is not None:
         raise ExportError(
-            f"--out would overwrite the input graph: {clash}",
+            f"{option} would overwrite an input of this command: {clash}",
             code="INVALID_OUTPUT_PATH",
-            hint="Write the result somewhere else; the graph is not regenerated here.",
+            hint="Write the output somewhere else; appsec-kg never overwrites a file it reads.",
         )
 
 
-def _write_payload(out: Path, payload: str, *, sources: tuple[Path, ...] = ()) -> None:
+def _write_payload(
+    out: Path, payload: str, *, sources: tuple[Path, ...] = (), option: str = "--out"
+) -> None:
     """Write a rendered payload to ``out`` byte-identically to what `_emit` would print.
 
-    Uses ``newline=""`` so the text layer performs no newline translation. Without it,
-    Windows rewrites every ``\\n`` as ``\\r\\n``, which turns the ``\\r\\n`` terminators
-    the `csv` module already emits into ``\\r\\r\\n`` and corrupts the CSV.
+    Every file the CLI writes goes through here, so each one gets the same guard and the
+    same bytes on every platform. Uses ``newline=""`` so the text layer performs no newline
+    translation. Without it, Windows rewrites every ``\\n`` as ``\\r\\n``, which turns the
+    ``\\r\\n`` terminators the `csv` module already emits into ``\\r\\r\\n`` and corrupts
+    the CSV.
     """
-    _guard_output_path(out, *sources)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    _guard_output_path(out, *sources, option=option)
     try:
+        out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("w", encoding="utf-8", newline="") as handle:
             handle.write(payload)
     except OSError as exc:
-        raise ExportError(f"could not write {out}: {exc}") from exc
+        raise _write_error(out, exc) from exc
+
+
+def _write_error(out: Path, exc: OSError) -> ExportError:
+    return ExportError(
+        f"could not write {out}: {exc}",
+        hint="Pass a path whose parent directory can be created and written to.",
+    )
 
 
 def _handle_error(exc: AppSecKgError) -> NoReturn:
@@ -340,14 +364,20 @@ def ingest_cmd(
         )
         raise typer.Exit(code=1)
 
+    layout = WorkspaceLayout(root=workspace.resolve())
+    feeds = (p for p in (epss_feed, kev_feed, opencre_cache) if p is not None)
+    _guard_output_path(out, *layout.fixed_files(), *layout.discovered_files(), *feeds)
     graph_service = GraphService()
     graph = graph_service.build(bundle)
-    written_path = graph_service.export(
-        graph,
-        output_path=out.resolve(),
-        bundle=bundle,
-        workspace_root=str(workspace.resolve()),
-    )
+    try:
+        written_path = graph_service.export(
+            graph,
+            output_path=out.resolve(),
+            bundle=bundle,
+            workspace_root=str(workspace.resolve()),
+        )
+    except OSError as exc:
+        raise _write_error(out, exc) from exc
     _status(
         f"[green]graph written[/green] nodes={len(graph.entities)} "
         f"edges={len(graph.relationships)} path={written_path}"
@@ -718,17 +748,23 @@ def report_cmd(
         "-f",
         help="Output format: markdown or html.",
     ),
-    out: Path = typer.Option(
-        Path("reports/security-posture-report.md"),
+    out: Path | None = typer.Option(
+        None,
         "--out",
         "-o",
-        help="Path for the rendered report.",
+        help=(
+            "Path for the rendered report [default: reports/security-posture-report.md, "
+            "or .html with --format html]."
+        ),
     ),
 ) -> None:
     """Render the full posture report (Markdown or self-contained HTML)."""
     fmt_norm = fmt.lower()
     if fmt_norm not in ("markdown", "html"):
         raise typer.BadParameter(f"unsupported --format {fmt!r} (use markdown or html)")
+    if out is None:
+        suffix = "html" if fmt_norm == "html" else "md"
+        out = Path(f"reports/security-posture-report.{suffix}")
     try:
         graph = GraphService().load(graph_path)
     except FileNotFoundError as exc:
@@ -740,8 +776,7 @@ def report_cmd(
     body = (
         render_html_report(graph) if fmt_norm == "html" else ReportService().render_markdown(graph)
     )
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(body, encoding="utf-8")
+    _write_payload(out, body, sources=(graph_path,))
     _status(f"[green]report written[/green] {out.resolve()}")
 
 
@@ -755,11 +790,14 @@ def export_cmd(
         "-f",
         help="Output format: csv or json.",
     ),
-    out: Path = typer.Option(
-        Path("reports/csv"),
+    out: Path | None = typer.Option(
+        None,
         "--out",
         "-o",
-        help="Destination directory for CSVs, or file path for JSON.",
+        help=(
+            "Destination directory for CSVs [default: reports/csv], "
+            "or file path for JSON [default: reports/graph.json]."
+        ),
     ),
 ) -> None:
     """Export CSVs (or a consolidated JSON) suitable for sharing with stakeholders."""
@@ -773,18 +811,27 @@ def export_cmd(
             hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
         ) from exc
     if fmt_norm == "csv":
-        out_dir = out.resolve()
-        out_dir.mkdir(parents=True, exist_ok=True)
-        written = export_csv_bundle(graph, out_dir)
+        out_dir = (out if out is not None else Path("reports/csv")).resolve()
+        if out_dir.exists() and not out_dir.is_dir():
+            raise ExportError(
+                f"--out must be a directory for --format csv, not a file: {out_dir}",
+                code="INVALID_OUTPUT_PATH",
+                hint="Pass a directory, e.g. --out ./reports/csv.",
+            )
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            written = export_csv_bundle(graph, out_dir)
+        except OSError as exc:
+            raise _write_error(out_dir, exc) from exc
         _status(f"[green]wrote {len(written)} CSV files[/green] under {out_dir}")
         for path in written:
             _status(f"  - {path.relative_to(out_dir).as_posix()}")
     elif fmt_norm == "json":
-        # The graph.json itself is the canonical JSON export; copy it verbatim.
-        content = graph_path.read_text(encoding="utf-8")
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(content, encoding="utf-8")
-        _status(f"[green]wrote[/green] {out.resolve()}")
+        target = out if out is not None else Path("reports/graph.json")
+        # The graph.json itself is the canonical JSON export: its text is copied as is,
+        # with LF line endings on every platform.
+        _write_payload(target, graph_path.read_text(encoding="utf-8"), sources=(graph_path,))
+        _status(f"[green]wrote[/green] {target.resolve()}")
     else:
         raise typer.BadParameter(f"unsupported --format {fmt!r} (use csv or json)")
 
@@ -912,20 +959,31 @@ def gate_cmd(
     else:
         raise typer.BadParameter(f"unsupported --format {fmt!r} (use table, json, markdown)")
 
+    # Check both targets before writing either, so a bad --sarif-out cannot leave a fresh
+    # --out behind, and the SARIF file cannot overwrite the payload written a moment before.
+    inputs = (graph_path, policy)
     if out is not None:
-        _write_payload(out, payload, sources=(graph_path,))
+        _guard_output_path(out, *inputs)
+    if sarif_out is not None:
+        _guard_output_path(sarif_out, *inputs, option="--sarif-out")
+        if out is not None and _same_file(out, sarif_out):
+            raise ExportError(
+                f"--out and --sarif-out name the same file: {sarif_out}",
+                code="INVALID_OUTPUT_PATH",
+                hint="Give the SARIF file its own path, e.g. --sarif-out ./reports/gate.sarif.",
+            )
+
+    if out is not None:
+        _write_payload(out, payload, sources=inputs)
         _status(f"[green]wrote[/green] {out.resolve()}")
     else:
         _emit(payload)
 
     if sarif_out is not None:
-        sarif_out.parent.mkdir(parents=True, exist_ok=True)
-        sarif_out.write_text(
-            json.dumps(
-                result.to_sarif(policy, policy_rule_lines(policy)), indent=2, ensure_ascii=False
-            ),
-            encoding="utf-8",
+        sarif = json.dumps(
+            result.to_sarif(policy, policy_rule_lines(policy)), indent=2, ensure_ascii=False
         )
+        _write_payload(sarif_out, sarif, sources=inputs, option="--sarif-out")
         _status(f"[green]sarif written[/green] {sarif_out.resolve()}")
 
     if not result.passed:
@@ -994,8 +1052,7 @@ def badge_cmd(
             hint="Run `appsec-kg ingest <workspace>` first.",
         ) from exc
     svg = render_posture_badge(graph, label=label)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(svg, encoding="utf-8")
+    _write_payload(out, svg, sources=(graph_path,))
     _status(f"[green]badge written[/green] {out.resolve()}")
 
 

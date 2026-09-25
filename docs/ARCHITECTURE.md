@@ -92,7 +92,7 @@ Each output format is a pure function over `SecurityGraph`:
 | `csv_exporter` | CSV bundle | One file per query plus entity tables. |
 | `badge_exporter` | SVG | Shields-style flat badge derived from worst grade. |
 
-Markdown (posture report and score tables) is rendered by `report_service` and the CLI; JSON output is the verbatim `graph.json` written by `graph_service`.
+Markdown (posture report and score tables) is rendered by `report_service` and the CLI; JSON output is a copy of the `graph.json` written by `graph_service`, with LF line endings.
 
 ## Schemas as a contract
 

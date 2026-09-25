@@ -151,14 +151,18 @@ appsec-kg report ./build/graph.json --out ./reports/posture.md
 appsec-kg report ./build/graph.json --format html --out ./reports/posture.html
 ```
 
+Without `--out`, the report goes to `reports/security-posture-report.md`, or `reports/security-posture-report.html` with `--format html`.
+
 ### `export <graph>`
 
-Export CSVs (one per query + entity tables) or a verbatim JSON copy.
+Export CSVs (one per query + entity tables) or a copy of the graph JSON.
 
 ```bash
 appsec-kg export ./build/graph.json --format csv --out ./build/csv
 appsec-kg export ./build/graph.json --format json --out ./build/graph.copy.json
 ```
+
+For CSV, `--out` is a directory (default `reports/csv`); for JSON, a file (default `reports/graph.json`). The JSON copy has the text of the graph with LF line endings.
 
 ### `diff <base> <head>`
 
@@ -214,7 +218,7 @@ appsec-kg gate ./build/graph.json --policy gate.yaml --format markdown --out ./r
 appsec-kg gate ./build/graph.json --policy gate.yaml --sarif-out ./reports/gate.sarif
 ```
 
-The optional `--sarif-out` writes a SARIF 2.1.0 file with one `result` per violation. GitHub code scanning refuses a result that has no location, so each result points at the policy file, at the line of the rule that failed. The driver version is the appsec-kg version. The policy path is written the way it was passed to `--policy`: a relative path stays a relative URI, which GitHub resolves against the repository root, and an absolute path becomes a `file://` URI. To upload the file with `github/codeql-action/upload-sarif`, run the gate from the repository root and pass `--policy` as a relative path.
+`--out` and `--sarif-out` must name two different files, and neither may be the graph or the policy; both are checked before either is written (see [Output files](#output-files)). The optional `--sarif-out` writes a SARIF 2.1.0 file with one `result` per violation. GitHub code scanning refuses a result that has no location, so each result points at the policy file, at the line of the rule that failed. The driver version is the appsec-kg version. The policy path is written the way it was passed to `--policy`: a relative path stays a relative URI, which GitHub resolves against the repository root, and an absolute path becomes a `file://` URI. To upload the file with `github/codeql-action/upload-sarif`, run the gate from the repository root and pass `--policy` as a relative path.
 
 The policy holds four rule types; `examples/gate.demo.yaml` uses two of them.
 
@@ -270,13 +274,22 @@ Embed in any README with:
 ![posture](./reports/badge.svg)
 ```
 
+## Output files
+
+Every file a command writes goes through the same checks: `--out` of any command, `gate --sarif-out`, and the default targets of `ingest`, `report`, `export` and `badge`.
+
+- A target that is a file the command reads is refused before anything is written: `INVALID_OUTPUT_PATH`, exit 2. That is the input graph (both graphs for `diff`), the gate policy, and for `ingest` every workspace file it reads and the files passed to `--epss-feed`, `--kev-feed` and `--opencre-cache`. Another name for the same file counts: a hard link, or another letter case on a file system that ignores case.
+- A directory target is refused the same way. `export --format csv` is the exception: it writes into a directory, and refuses a target that is a file.
+- A file that cannot be written (its parent is a file, no permission, a full disk) is `EXPORT_ERROR`, exit 2. It never exits 1, which from `diff` and `gate` means a regression or a violated policy.
+- Files are UTF-8 and written with no newline translation, so a command writes the same bytes on every platform: LF line endings, and the CRLF row terminators the `csv` module emits in CSV. A payload written with `--out` is byte-identical to what the command prints on stdout. The one exception is the `graph.json` that `ingest` writes, which gets the platform's line endings (CRLF on Windows).
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | success |
 | 1 | validation error / gate violation / regression detected |
-| 2 | parse/workspace/configuration error (missing or malformed graph, invalid YAML, unknown query, unknown entity id, bad `--out` target, missing or invalid gate policy) |
+| 2 | parse/workspace/configuration error (missing or malformed graph, invalid YAML, unknown query, unknown entity id, bad `--out` or `--sarif-out` target, an output file that cannot be written, missing or invalid gate policy) |
 | 3 | the gate ran but could not evaluate the policy (empty graph, a policy with no rules, a `min_score` / `policy_coverage_min` rule on a graph with no application, or a `max_severity` rule on a graph ingested with no findings file) |
 
 The 1-vs-3 split on `gate` is deliberate and worth wiring into CI: **1 means the policy was
