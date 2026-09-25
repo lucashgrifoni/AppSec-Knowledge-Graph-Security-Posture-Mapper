@@ -35,6 +35,10 @@ from appsec_kg.domain.scoring import (
     finding_is_open_risk,
 )
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
+from appsec_kg.observability import get_logger
+from appsec_kg.plugins import discover_scoring_rules
+
+_logger = get_logger("scoring")
 
 # Weights per rule. Tuned on the demo workspace so that Payments API (good
 # posture with a few critical items) outranks Admin Portal (missing SBOM,
@@ -161,6 +165,8 @@ class ScoringService:
 
     def __init__(self, *, now: datetime | None = None) -> None:
         self._now = (now or datetime.now(UTC)).astimezone(UTC)
+        # Scanned once here, not once per application scored.
+        self._plugins = discover_scoring_rules()
 
     def score_applications(self, graph: SecurityGraph) -> list[ApplicationScore]:
         results = [
@@ -203,18 +209,28 @@ class ScoringService:
     ) -> None:
         """Apply third-party scoring rules discovered via entry points.
 
-        Each plugin callable receives ``(graph, app, score)``; failures are
-        logged but never crash the orchestrator.
+        Each plugin callable receives ``(graph, app, score)``. A rule that raises is
+        logged (``scoring_plugin_failed``) and what it changed in the score's factors is
+        discarded, so it never crashes the orchestrator; ``score.plugins_applied`` lists
+        the rules that ran to completion.
         """
-        try:
-            from appsec_kg.plugins import discover_scoring_rules
-        except Exception:  # noqa: BLE001
-            return
-        for plugin in discover_scoring_rules():
+        for plugin in self._plugins:
+            positive = list(score.positive_factors)
+            negative = list(score.negative_factors)
             try:
                 plugin.obj(graph, app, score)
-            except Exception:  # noqa: BLE001 - isolate plugin failures
+            except Exception as exc:  # noqa: BLE001 - isolate plugin failures
+                score.positive_factors = positive
+                score.negative_factors = negative
+                _logger.warning(
+                    "scoring_plugin_failed",
+                    name=plugin.name,
+                    dist=plugin.dist,
+                    application_id=app.id,
+                    error=repr(exc),
+                )
                 continue
+            score.plugins_applied.append(plugin.name)
 
     # --- rules ---------------------------------------------------------
 

@@ -80,7 +80,7 @@ VEX is different - it is a **separate entity** (`VexStatement`) linked via `VEX_
 - `appsec_kg.queries` - additional `QueryDefinition`s merged into the catalog.
 - `appsec_kg.scoring_rules` - callables `(graph, app, score) -> None` invoked after the built-in scorers.
 
-Discovery is **lazy** and **isolated**: a single import failure logs a warning and continues. Built-in parsers/queries/scoring rules remain hardcoded for predictability.
+Discovery is **lazy** and **isolated**: a single import failure logs a warning and continues. Built-in parsers/queries/scoring rules remain hardcoded for predictability. `ScoringService` discovers the scoring rules once, when it is created; a rule that raises is logged (`scoring_plugin_failed`) and its changes to that score are discarded, and each score lists the rules that ran in `plugins_applied` (see `docs/SCORING_MODEL.md`).
 
 ## Output adapters
 

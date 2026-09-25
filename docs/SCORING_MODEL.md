@@ -97,6 +97,14 @@ Grade mapping:
 | 45 - 59 | D |
 | 0 - 44 | F |
 
+## Plugin rules
+
+Third-party scoring rules registered under the `appsec_kg.scoring_rules` entry-point group run after the built-in rules, as callables `(graph, app, score) -> None` that append to `score.positive_factors` or `score.negative_factors`. `ScoringService` discovers them once, when it is created, in `(distribution, name)` order.
+
+- Every score carries `plugins_applied`: the names of the rules that ran on it, in order. It is `[]` when no rule is installed, so `score --format json` has the key either way.
+- A rule that raises is logged as a `scoring_plugin_failed` warning with its `name`, `dist`, the `application_id` and the error, and the factors it added or removed on that score are put back as they were. It is not listed in `plugins_applied`, and scoring carries on.
+- A rule whose entry point fails to import is logged as `plugin_load_failed` and never runs.
+
 ## Tuning the weights
 
 The defaults are hardcoded in `src/appsec_kg/application/scoring_service.py` (`_PENALTY_*`, `_CAP_*`, `_BONUS_*`, `_EPSS_*`, `_PENALTY_KEV_*`). A configuration schema and loader (`domain/config.py::AppSecKgConfig`, `load_config`) are defined and validated, but **applying them to override these weights at runtime is not yet wired into the scorer** - it is tracked as backlog (see [`docs/ROADMAP.md`](ROADMAP.md)). Today the hardcoded defaults always apply.

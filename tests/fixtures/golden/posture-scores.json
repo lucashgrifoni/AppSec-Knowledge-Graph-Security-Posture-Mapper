@@ -54,6 +54,7 @@
         "rule_id": "SCR-004"
       }
     ],
+    "plugins_applied": [],
     "positive_applied": 13,
     "positive_factors": [
       {
@@ -135,6 +136,7 @@
         "rule_id": "SCR-010"
       }
     ],
+    "plugins_applied": [],
     "positive_applied": 5,
     "positive_factors": [
       {
@@ -188,6 +190,7 @@
         "rule_id": "SCR-010"
       }
     ],
+    "plugins_applied": [],
     "positive_applied": 10,
     "positive_factors": [
       {

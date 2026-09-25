@@ -130,6 +130,8 @@ appsec-kg score ./build/graph.json --format markdown --out ./build/scores.md
 appsec-kg score ./build/graph.json --format json
 ```
 
+In `--format json`, each score also lists `plugins_applied`, the third-party scoring rules that ran on it (`[]` without plugins; see [`docs/SCORING_MODEL.md`](SCORING_MODEL.md#plugin-rules)).
+
 `--by` accepts `application` (default), `owner`, `environment`, `exposure` or `criticality`. The grouped views aggregate per-application scores into one row per group, showing app count, the **worst grade**, and the average / min / max score (sorted worst-first). An app with several environments contributes to each; apps with no owner/environment fall into an explicit `(unassigned)` bucket.
 
 ```bash

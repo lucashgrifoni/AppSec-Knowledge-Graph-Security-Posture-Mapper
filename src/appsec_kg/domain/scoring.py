@@ -56,6 +56,8 @@ class ApplicationScore:
     bonus_cap: int
     positive_factors: list[ScoreFactor] = field(default_factory=list)
     negative_factors: list[ScoreFactor] = field(default_factory=list)
+    # Names of the third-party scoring rules (entry points) that ran on this score.
+    plugins_applied: list[str] = field(default_factory=list)
 
     def raw_positive(self) -> int:
         return sum(f.impact for f in self.positive_factors)
@@ -116,6 +118,7 @@ class ApplicationScore:
                 }
                 for f in self.negative_factors
             ],
+            "plugins_applied": list(self.plugins_applied),
         }
 
 
