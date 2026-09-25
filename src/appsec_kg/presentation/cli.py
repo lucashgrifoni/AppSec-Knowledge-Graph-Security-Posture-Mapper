@@ -389,24 +389,12 @@ def _print_file_inventory(layout: WorkspaceLayout) -> None:
     table.add_column("Path", no_wrap=False)
     table.add_column("Status")
 
-    expected = [
-        layout.applications_file,
-        layout.owners_file,
-        layout.repositories_file,
-        layout.services_file,
-        layout.pipelines_file,
-        layout.policies_file,
-        layout.controls_file,
-        layout.exceptions_file,
-        layout.releases_file,
-    ]
-    for path in expected:
+    for path in layout.fixed_files():
         status = "[green]found[/green]" if path.is_file() else "[yellow]missing[/yellow]"
-        table.add_row(layout.relative(path), status)
-    for sarif_path in layout.sarif_files():
-        table.add_row(layout.relative(sarif_path), "[green]found[/green]")
-    for sbom_path in layout.sbom_files():
-        table.add_row(layout.relative(sbom_path), "[green]found[/green]")
+        table.add_row(escape(layout.relative(path)), status)
+    # Scanner output, SPDX, OSV and VEX were parsed and counted but never listed here.
+    for path in layout.discovered_files():
+        table.add_row(escape(layout.relative(path)), "[green]found[/green]")
     console.print(table)
 
 

@@ -45,6 +45,8 @@ Parse every file in the workspace and report files found / missing / invalid wit
 appsec-kg validate ./examples/demo-workspace
 ```
 
+The *Workspace files* table lists every file the loader reads: the fixed catalog, pipeline, control and release files, marked `missing` when absent, then each SARIF, CycloneDX, SPDX, OSV, Trivy, Grype, gitleaks, Dependabot and VEX file found, and `findings/sources.yaml` when present. A file whose name matches none of these patterns is not read, and not listed.
+
 Two missing inputs are reported as warnings, so `validate` still exits 0: no `catalog/applications.yaml` (`missing-file`), and no findings file at all under `findings/` (`*.sarif`, `*.trivy.json`, `*.grype.json`, `*.gitleaks.json`, `*.dependabot.json`: `no-findings-sources`). Without the first, nothing is scored. Without the second, the graph holds no finding, which looks the same as a clean scan. `ingest` records both in `graph.json` under `metadata.issues`, and `gate` reads the second back: a `max_severity` rule on that graph exits 3 (see `gate` below).
 
 Two kinds of VEX statement raise `vex-statement-unscoped` (see [`docs/SCORING_MODEL.md`](SCORING_MODEL.md#vex-suppression)): a `not_affected` or `fixed` statement that names no product, or only its own component, which clears the vulnerability in every application that has it; and a statement in any state that names a product no application matches, which applies to no application. Two VEX statements with the same id (an OpenVEX `@id` repeated) raise `vex-duplicate-id`, and only the first is ingested.
