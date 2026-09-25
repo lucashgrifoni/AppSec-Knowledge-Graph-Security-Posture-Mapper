@@ -56,7 +56,10 @@ class GateRule(BaseModel):
     )
     finding_status: Literal["open", "triaged", "in_progress"] | None = Field(
         default="open",
-        description="Only findings in this status count toward max_severity (default 'open').",
+        description=(
+            "Only findings in this status count toward max_severity (default 'open'). "
+            "'open' also takes 'accepted_risk' findings no active exception covers."
+        ),
     )
 
     # policy_coverage_min

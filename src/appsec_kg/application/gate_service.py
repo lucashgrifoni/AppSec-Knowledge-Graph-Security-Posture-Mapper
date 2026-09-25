@@ -427,17 +427,22 @@ class GateService:
                 code="GATE_ERROR",
             )
         cap = _SEVERITY_RANK[rule.severity]
-        target_status = rule.finding_status or "open"
+        target_status = FindingStatus(rule.finding_status or "open")
         breaches: list[Finding] = []
         # Not counted, with the score's own test: an active, unexpired exception on the
         # finding, as SCR-001/SCR-002 skip it. A VEX statement waives no finding, here or in
-        # the score: statements are matched by vulnerability id only, with no product scope,
-        # so one about another application would clear the same CVE in every application.
+        # the score: VEX clears a vulnerability in a component, and a finding stays until it
+        # is resolved, marked false_positive, or covered by an exception.
         excepted = 0
         for finding in graph.nodes_by_kind(EntityKind.FINDING):
             if not isinstance(finding, Finding):
                 continue
-            if target_status and finding.finding_status is not FindingStatus(target_status):
+            status = finding.finding_status
+            # `accepted_risk` is a claim until an exception records it, so the `open`
+            # filter takes it too; the exception test below then leaves it out.
+            if status is not target_status and not (
+                target_status is FindingStatus.OPEN and status is FindingStatus.ACCEPTED_RISK
+            ):
                 continue
             if _SEVERITY_RANK[finding.severity.value] <= cap:
                 continue
@@ -447,13 +452,16 @@ class GateService:
                 breaches.append(finding)
         passed = not breaches
         if passed:
-            detail = f"no {target_status} findings above severity={rule.severity}"
+            detail = f"no {target_status.value} findings above severity={rule.severity}"
         else:
             sample = breaches[0]
             detail = (
                 f"{len(breaches)} finding(s) above severity={rule.severity}; "
                 f"e.g. {sample.id} ({sample.severity.value})"
             )
+            unrecorded = sum(1 for f in breaches if f.finding_status is FindingStatus.ACCEPTED_RISK)
+            if unrecorded:
+                detail += f"; {unrecorded} of them accepted_risk with no active exception"
         if excepted:
             detail += f"; not counted: {excepted} under an active exception"
         return RuleResult(
@@ -463,7 +471,7 @@ class GateService:
             detail=detail,
             evidence={
                 "severity_cap": rule.severity,
-                "status_filter": target_status,
+                "status_filter": target_status.value,
                 "breaches": len(breaches),
                 "excepted": excepted,
             },

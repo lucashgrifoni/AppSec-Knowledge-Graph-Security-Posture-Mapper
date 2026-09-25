@@ -322,6 +322,12 @@ class ExceptionRecord(Entity):
     finding_ids: list[str] = Field(default_factory=list)
     control_ids: list[str] = Field(default_factory=list)
 
+    def is_active_at(self, now: datetime) -> bool:
+        """Active and not yet expired at ``now``, the only state that waives a finding."""
+        return self.exception_status is ExceptionStatus.ACTIVE and (
+            self.expires_at is None or self.expires_at > now
+        )
+
 
 # ---------------------------------------------------------------------------
 # Release, evidence, threat model, environment, exposure

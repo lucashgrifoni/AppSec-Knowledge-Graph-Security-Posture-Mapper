@@ -47,6 +47,8 @@ appsec-kg validate ./examples/demo-workspace
 
 Two missing inputs are reported as warnings, so `validate` still exits 0: no `catalog/applications.yaml` (`missing-file`), and no findings file at all under `findings/` (`*.sarif`, `*.trivy.json`, `*.grype.json`, `*.gitleaks.json`, `*.dependabot.json`: `no-findings-sources`). Without the first, nothing is scored. Without the second, the graph holds no finding, which looks the same as a clean scan. `ingest` records both in `graph.json` under `metadata.issues`, and `gate` reads the second back: a `max_severity` rule on that graph exits 3 (see `gate` below).
 
+A finding marked `accepted_risk` that no active, unexpired exception in `controls/exceptions.yaml` covers raises an `accepted-risk-without-exception` warning: it still counts as open risk in the score, the risk queries and the gate (see [`docs/SCORING_MODEL.md`](SCORING_MODEL.md#finding-status)).
+
 ### `ingest <workspace>`
 
 Ingest a workspace and write a deterministic `graph.json`.
@@ -175,24 +177,25 @@ section in Markdown). These entries count:
 | --- | --- | --- |
 | `node_added` | a finding of severity `critical` or `high` | `regression` |
 | `node_added` | a vulnerability with `kev_listed: true` | `critical_regression` |
-| `node_changed` | a finding reopened: its status leaves `resolved` for any other status, or leaves `accepted_risk` or `false_positive` for `open`, `triaged` or `in_progress` | `regression` |
-| `node_changed` | a finding's severity raised while its status is anything but `resolved` | `regression` |
+| `node_changed` | a finding reopened: its status leaves `resolved` or `false_positive` for `open`, `triaged`, `in_progress` or `accepted_risk`, or leaves `accepted_risk` for `open`, `triaged` or `in_progress` | `regression` |
+| `node_changed` | a finding's severity raised while its status is anything but `resolved` or `false_positive` | `regression` |
 | `node_changed` | a vulnerability's `kev_listed` going from `false` to `true` | `critical_regression` |
 | `node_changed` | a vulnerability's EPSS score crossing a scoring threshold upwards: `0.3` or `0.7`, the same thresholds `SCR-EPSS` uses (no EPSS score counts as below `0.3`) | `regression` |
 | `score_changed` | an application's score dropping by 3 points or more (an application missing from the head graph scores 0) | `regression` |
 
 Everything else is `info` and passes: removed nodes, added or removed edges, a finding
 resolved or its severity lowered, a finding moved from `open`, `triaged` or `in_progress` to
-`accepted_risk` or `false_positive` or between those two, `kev_listed` going back to `false`,
-EPSS falling or moving within a band, a score drop of 1 or 2 points, and any other field
-change. A `node_changed` regression names its reason in the summary, e.g.
-`Changed finding: reopened: resolved -> open`.
+`accepted_risk` or `false_positive`, from `accepted_risk` to `false_positive`, or between
+`resolved` and `false_positive`, `kev_listed` going back to `false`, EPSS falling or moving
+within a band, a score drop of 1 or 2 points, and any other field change. A `node_changed`
+regression names its reason in the summary, e.g. `Changed finding: reopened: resolved -> open`.
 
-Only `resolved` takes a finding out of the score: `SCR-001` and `SCR-002` still count a
-finding in `accepted_risk` or `false_positive`. The finding rules follow the score, so a
-finding leaving `resolved` for `accepted_risk` is a reopening and a severity raised on an
-`accepted_risk` finding counts, even when the application's penalty cap hides the change
-from the score delta.
+`resolved` and `false_positive` take a finding out of the score. `SCR-001` and `SCR-002`
+still count an `accepted_risk` finding unless an active exception covers it, which the node
+alone does not show, so the finding rules treat `accepted_risk` as counted: a finding leaving
+`resolved` for `accepted_risk` is a reopening and a severity raised on an `accepted_risk`
+finding counts, even when the application's penalty cap hides the change from the score
+delta.
 
 Node entries are classified from the node alone. A KEV-listed vulnerability counts even when
 a VEX statement clears it, although `SCR-KEV` then skips it in the score.
@@ -215,7 +218,7 @@ The policy holds four rule types; `examples/gate.demo.yaml` uses two of them.
 | --- | --- | --- |
 | `query_max` | the catalog query `query` returns more than `max_rows` rows (default 0) | `filter` keeps only the rows whose columns hold the given values. Every `filter` key must be a column of the query, or the policy is a `GATE_ERROR` (exit 2); `appsec-kg query <graph> <name> --format json` lists the columns. Values compare as text, ignoring case: `critical` matches `Critical`, and a boolean column matches `true` or `false`. |
 | `min_score` | an application scores below `threshold` | Needs at least one application. |
-| `max_severity` | a finding in status `finding_status` (default `open`) has a severity above `severity` | A finding at exactly `severity` passes. Needs a findings file: on a graph whose `ingest` found none (`no-findings-sources`), the rule exits 3. A finding covered by an active exception that has not expired is not counted, the same test the score's `SCR-001` / `SCR-002` apply; `--format json` reports how many were left out as `excepted`. A VEX statement waives no finding, here or in the score: statements are matched by vulnerability id only, with no product scope, so one about another application would clear the same vulnerability in every application. Record an exception to waive a finding. |
+| `max_severity` | a finding in status `finding_status` (default `open`) has a severity above `severity` | A finding at exactly `severity` passes. Needs a findings file: on a graph whose `ingest` found none (`no-findings-sources`), the rule exits 3. A finding covered by an active exception that has not expired is not counted, the same test the score's `SCR-001` / `SCR-002` apply; `--format json` reports how many were left out as `excepted`. With the default `finding_status: open`, an `accepted_risk` finding no such exception covers counts as open, since the status alone waives nothing; a `false_positive` or `resolved` finding never counts. A VEX statement waives no finding, here or in the score: VEX clears a vulnerability in a component, not a finding. Record an exception to waive a finding. |
 | `policy_coverage_min` | fewer than `min_coverage_pct` percent of applications have an enforced control of `control_family` | `control_family` is compared ignoring case. The covered share is compared exactly: 199 of 200 applications is below 100. The reported `coverage_pct` is rounded down (99). Needs at least one application. |
 
 **The gate fails closed.** If the graph has no entities, or the policy declares no rules, every

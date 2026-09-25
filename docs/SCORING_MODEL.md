@@ -14,8 +14,8 @@ The scoring engine produces **one score per application**, each auditable down t
 
 | Rule | Type | Impact | Cap | Condition | Source entity |
 | --- | --- | --- | --- | --- | --- |
-| `SCR-001` | penalty | -20 per critical | -40 | open critical finding without active exception | finding |
-| `SCR-002` | penalty | -8 per high | -24 | open high finding | finding |
+| `SCR-001` | penalty | -20 per critical | -40 | open critical finding without active exception (see [Finding status](#finding-status)) | finding |
+| `SCR-002` | penalty | -8 per high | -24 | open high finding without active exception (see [Finding status](#finding-status)) | finding |
 | `SCR-003` | penalty | -15 per critical | -30 | critical dependency on internet-facing app | vulnerability |
 | `SCR-004` | penalty | -5 per high | -15 | high-severity dependency | vulnerability |
 | `SCR-005` | penalty | -10 | - | pipeline ships without SBOM (criticality high/tier_zero only) | pipeline |
@@ -34,6 +34,19 @@ The scoring engine produces **one score per application**, each auditable down t
 | **`SCR-BONUS-VEX`** | bonus | +2 per suppressed vuln | shares the +15 cap | winning VEX statement is `not_affected` or `fixed` | vex |
 
 Rules in **bold** were added in 0.2.0/0.3.0.
+
+## Finding status
+
+`SCR-001`, `SCR-002` and `SCR-BONUS-NO-CRIT` read each finding's `finding_status`. A finding covered by an active exception whose `expires_at` has not passed never counts, whatever its status. Otherwise:
+
+| Status | Counted |
+| --- | --- |
+| `open`, `triaged`, `in_progress` | yes |
+| `accepted_risk` | yes. The status alone is a claim anyone producing the scan can make; the active exception in `controls/exceptions.yaml` is the recorded decision. `validate` and `ingest` raise an `accepted-risk-without-exception` warning for each such finding |
+| `false_positive` | no |
+| `resolved` | no |
+
+The risk views apply the same status test. `critical-findings-without-control`, `posture-by-application`, `secrets-active-in-default-branch`, `iac-misconfig-in-internet-facing` and the report's open critical findings leave out `resolved` and `false_positive` findings, and an `accepted_risk` finding an active exception covers. `critical-findings-without-control` also leaves out any finding under an active exception, as the score does. The gate's `max_severity` rule, with its default `finding_status: open`, counts an `accepted_risk` finding no active exception covers as open.
 
 ## VEX suppression
 

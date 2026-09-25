@@ -20,7 +20,6 @@ from appsec_kg.domain.enums import (
     EntityKind,
     ExceptionStatus,
     ExposureType,
-    FindingStatus,
     RelationshipType,
     Severity,
     VexState,
@@ -33,6 +32,7 @@ from appsec_kg.domain.scoring import (
     PenaltyAccumulator,
     ScoreFactor,
     apply_capped_penalty,
+    finding_is_open_risk,
 )
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
 
@@ -225,9 +225,10 @@ class ScoringService:
         high = PenaltyAccumulator()
         has_open_critical = False
         for finding in self._app_findings(graph, app):
-            if finding.finding_status is FindingStatus.RESOLVED:
-                continue
-            if self.has_active_exception(graph, finding.id):
+            # Any excepted finding is skipped, whatever its status; `false_positive` and
+            # `resolved` are skipped with or without one.
+            excepted = self.has_active_exception(graph, finding.id)
+            if excepted or not finding_is_open_risk(finding.finding_status, excepted=excepted):
                 continue
             if finding.severity is Severity.CRITICAL:
                 has_open_critical = True
@@ -687,11 +688,7 @@ class ScoringService:
         """
         for edge in graph.incoming(finding_id, RelationshipType.EXCEPTION_COVERS_FINDING):
             exc = graph.entity(edge.source_id)
-            if (
-                isinstance(exc, ExceptionRecord)
-                and exc.exception_status is ExceptionStatus.ACTIVE
-                and (exc.expires_at is None or exc.expires_at > self._now)
-            ):
+            if isinstance(exc, ExceptionRecord) and exc.is_active_at(self._now):
                 return True
         return False
 

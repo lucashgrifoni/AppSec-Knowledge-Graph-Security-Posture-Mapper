@@ -23,11 +23,15 @@ from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
 
 FailOn = Literal["never", "regressions", "any-change"]
 
-# Only RESOLVED takes a finding out of the score: SCR-001 and SCR-002 still count one
-# in ACCEPTED_RISK or FALSE_POSITIVE, so the node rules must not treat those as closed,
-# or the diff would pass what the score penalises. A finding is reopened when it leaves
-# RESOLVED for any other status, or leaves ACCEPTED_RISK or FALSE_POSITIVE for one of
-# these active statuses.
+# RESOLVED and FALSE_POSITIVE take a finding out of the score. SCR-001 and SCR-002 still
+# count one in ACCEPTED_RISK unless an active exception covers it, which the node alone
+# does not show, so the node rules treat ACCEPTED_RISK as scored, or the diff would pass
+# what the score penalises. A finding is reopened when it leaves RESOLVED or
+# FALSE_POSITIVE for any scored status, or leaves ACCEPTED_RISK for one of these active
+# statuses.
+_UNSCORED_FINDING_STATUSES: frozenset[FindingStatus] = frozenset(
+    {FindingStatus.RESOLVED, FindingStatus.FALSE_POSITIVE}
+)
 _ACTIVE_FINDING_STATUSES: frozenset[FindingStatus] = frozenset(
     {FindingStatus.OPEN, FindingStatus.TRIAGED, FindingStatus.IN_PROGRESS}
 )
@@ -250,11 +254,11 @@ class DiffService:
         if isinstance(before, Finding) and isinstance(after, Finding):
             status_before = before.finding_status
             status_after = after.finding_status
-            scored_after = status_after is not FindingStatus.RESOLVED
+            scored_after = status_after not in _UNSCORED_FINDING_STATUSES
             reopened = scored_after and (
-                status_before is FindingStatus.RESOLVED
+                status_before in _UNSCORED_FINDING_STATUSES
                 or (
-                    status_before not in _ACTIVE_FINDING_STATUSES
+                    status_before is FindingStatus.ACCEPTED_RISK
                     and status_after in _ACTIVE_FINDING_STATUSES
                 )
             )

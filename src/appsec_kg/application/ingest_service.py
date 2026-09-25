@@ -48,7 +48,7 @@ class IngestService:
         self._now = (now or datetime.now(UTC)).astimezone(UTC)
         self._loader = WorkspaceLoader(now=self._now)
         self._deriver = RelationshipDeriver(now=self._now)
-        self._integrity = IntegrityValidator()
+        self._integrity = IntegrityValidator(now=self._now)
 
     @property
     def now(self) -> datetime:

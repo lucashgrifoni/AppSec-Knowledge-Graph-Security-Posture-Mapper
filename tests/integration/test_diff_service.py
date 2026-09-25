@@ -219,13 +219,17 @@ def _changed_entry(result: DiffResult, entity_id: str) -> DiffEntry:
         ("false_positive", "open", "regression"),
         ("resolved", "triaged", "regression"),
         ("resolved", "in_progress", "regression"),
-        # SCR-001 / SCR-002 skip only `resolved`: leaving it for these puts the finding
-        # back in the score.
+        # SCR-001 / SCR-002 skip `resolved` and `false_positive`, and `accepted_risk` only
+        # under an exception the node does not show: leaving either for `accepted_risk`
+        # puts the finding back in the score.
         ("resolved", "accepted_risk", "regression"),
-        ("resolved", "false_positive", "regression"),
+        ("false_positive", "accepted_risk", "regression"),
+        ("resolved", "false_positive", "info"),
+        ("false_positive", "resolved", "info"),
         ("triaged", "open", "info"),
         ("open", "resolved", "info"),
         ("open", "accepted_risk", "info"),
+        ("open", "false_positive", "info"),
         ("accepted_risk", "false_positive", "info"),
     ],
 )
@@ -249,9 +253,9 @@ def test_diff_finding_status_change(
     [
         ("medium", "critical", "open", "regression"),
         ("low", "medium", "triaged", "regression"),
-        # The score still counts a finding in these states, so a raise counts too.
+        # The score still counts an `accepted_risk` finding, so a raise counts too.
         ("high", "critical", "accepted_risk", "regression"),
-        ("medium", "critical", "false_positive", "regression"),
+        ("medium", "critical", "false_positive", "info"),
         ("medium", "critical", "resolved", "info"),
         ("critical", "medium", "open", "info"),
     ],

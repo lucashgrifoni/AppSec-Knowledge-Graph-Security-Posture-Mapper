@@ -4,6 +4,8 @@
 
 Output formats: `table` (default, Rich), `json`, `markdown`, `csv`.
 
+The queries that list or count findings as risk (`critical-findings-without-control`, `posture-by-application`, `secrets-active-in-default-branch`, `iac-misconfig-in-internet-facing`) leave out `resolved` and `false_positive` findings, and an `accepted_risk` finding an active exception covers, the status test the score uses (see [`docs/SCORING_MODEL.md`](SCORING_MODEL.md#finding-status)).
+
 ## Originals (10) - 0.1.0
 
 | Name | Severity | Purpose |

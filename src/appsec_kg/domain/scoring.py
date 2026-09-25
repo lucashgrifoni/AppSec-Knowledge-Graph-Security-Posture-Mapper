@@ -12,6 +12,27 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from appsec_kg.domain.enums import FindingStatus
+
+# Statuses that say the finding is not a risk at all, with or without an exception.
+_NOT_A_RISK: frozenset[FindingStatus] = frozenset(
+    {FindingStatus.RESOLVED, FindingStatus.FALSE_POSITIVE}
+)
+
+
+def finding_is_open_risk(status: FindingStatus, *, excepted: bool) -> bool:
+    """Whether a finding in ``status`` still counts as risk in the score, queries and gate.
+
+    ``resolved`` and ``false_positive`` never do. ``accepted_risk`` does until an active,
+    unexpired exception covers the finding (``excepted``): the status alone is a claim
+    anyone producing the scan can make, the exception is the recorded decision. Every
+    other status does. ``SCR-001`` / ``SCR-002`` also skip an excepted finding in any
+    status; the risk queries list one unless it is ``accepted_risk``.
+    """
+    if status in _NOT_A_RISK:
+        return False
+    return not (status is FindingStatus.ACCEPTED_RISK and excepted)
+
 
 @dataclass(frozen=True)
 class ScoreFactor:
