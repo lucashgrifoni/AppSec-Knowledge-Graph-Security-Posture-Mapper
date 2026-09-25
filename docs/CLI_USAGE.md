@@ -175,16 +175,24 @@ section in Markdown). These entries count:
 | --- | --- | --- |
 | `node_added` | a finding of severity `critical` or `high` | `regression` |
 | `node_added` | a vulnerability with `kev_listed: true` | `critical_regression` |
-| `node_changed` | a finding reopened: its status leaves `resolved`, `accepted_risk` or `false_positive` for `open`, `triaged` or `in_progress` | `regression` |
-| `node_changed` | a finding's severity raised while it is `open`, `triaged` or `in_progress` | `regression` |
+| `node_changed` | a finding reopened: its status leaves `resolved` for any other status, or leaves `accepted_risk` or `false_positive` for `open`, `triaged` or `in_progress` | `regression` |
+| `node_changed` | a finding's severity raised while its status is anything but `resolved` | `regression` |
 | `node_changed` | a vulnerability's `kev_listed` going from `false` to `true` | `critical_regression` |
 | `node_changed` | a vulnerability's EPSS score crossing a scoring threshold upwards: `0.3` or `0.7`, the same thresholds `SCR-EPSS` uses (no EPSS score counts as below `0.3`) | `regression` |
 | `score_changed` | an application's score dropping by 3 points or more (an application missing from the head graph scores 0) | `regression` |
 
 Everything else is `info` and passes: removed nodes, added or removed edges, a finding
-resolved or its severity lowered, `kev_listed` going back to `false`, EPSS falling or moving
-within a band, a score drop of 1 or 2 points, and any other field change. A `node_changed`
-regression names its reason in the summary, e.g. `Changed finding: reopened: resolved -> open`.
+resolved or its severity lowered, a finding moved from `open`, `triaged` or `in_progress` to
+`accepted_risk` or `false_positive` or between those two, `kev_listed` going back to `false`,
+EPSS falling or moving within a band, a score drop of 1 or 2 points, and any other field
+change. A `node_changed` regression names its reason in the summary, e.g.
+`Changed finding: reopened: resolved -> open`.
+
+Only `resolved` takes a finding out of the score: `SCR-001` and `SCR-002` still count a
+finding in `accepted_risk` or `false_positive`. The finding rules follow the score, so a
+finding leaving `resolved` for `accepted_risk` is a reopening and a severity raised on an
+`accepted_risk` finding counts, even when the application's penalty cap hides the change
+from the score delta.
 
 Node entries are classified from the node alone. A KEV-listed vulnerability counts even when
 a VEX statement clears it, although `SCR-KEV` then skips it in the score.

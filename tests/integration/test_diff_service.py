@@ -219,10 +219,14 @@ def _changed_entry(result: DiffResult, entity_id: str) -> DiffEntry:
         ("false_positive", "open", "regression"),
         ("resolved", "triaged", "regression"),
         ("resolved", "in_progress", "regression"),
+        # SCR-001 / SCR-002 skip only `resolved`: leaving it for these puts the finding
+        # back in the score.
+        ("resolved", "accepted_risk", "regression"),
+        ("resolved", "false_positive", "regression"),
         ("triaged", "open", "info"),
         ("open", "resolved", "info"),
         ("open", "accepted_risk", "info"),
-        ("resolved", "false_positive", "info"),
+        ("accepted_risk", "false_positive", "info"),
     ],
 )
 def test_diff_finding_status_change(
@@ -245,7 +249,9 @@ def test_diff_finding_status_change(
     [
         ("medium", "critical", "open", "regression"),
         ("low", "medium", "triaged", "regression"),
-        ("high", "critical", "accepted_risk", "info"),
+        # The score still counts a finding in these states, so a raise counts too.
+        ("high", "critical", "accepted_risk", "regression"),
+        ("medium", "critical", "false_positive", "regression"),
         ("medium", "critical", "resolved", "info"),
         ("critical", "medium", "open", "info"),
     ],
@@ -265,28 +271,55 @@ def test_diff_finding_severity_change(
         assert f"severity raised: {severity_before} -> {severity_after}" in entry.summary
 
 
-def test_diff_reopened_finding_fails_even_when_the_score_cap_hides_it(tmp_path: Path) -> None:
-    """A reopening fails `--fail-on regressions` without help from the score delta.
+@pytest.mark.parametrize(
+    ("before", "after", "reason"),
+    [
+        pytest.param(
+            {"finding_status": "resolved"},
+            {"finding_status": "open"},
+            "reopened: resolved -> open",
+            id="resolved-to-open",
+        ),
+        pytest.param(
+            {"finding_status": "resolved"},
+            {"finding_status": "accepted_risk"},
+            "reopened: resolved -> accepted_risk",
+            id="resolved-to-accepted-risk",
+        ),
+        pytest.param(
+            {"severity": "high", "finding_status": "accepted_risk"},
+            {"finding_status": "accepted_risk"},
+            "severity raised: high -> critical",
+            id="accepted-risk-raised-to-critical",
+        ),
+    ],
+)
+def test_diff_finding_regression_fails_even_when_the_score_cap_hides_it(
+    tmp_path: Path, before: dict, after: dict, reason: str
+) -> None:
+    """The node entry alone fails `--fail-on regressions`; the score delta does not.
 
     The application already carries two open criticals, so SCR-001 sits at its -40 cap
-    and a third critical reopening leaves the score where it was.
+    and one more critical adds nothing. Raising a high to critical even lifts the score,
+    because its SCR-002 penalty goes away.
     """
     finding_id = _demo_finding_id(tmp_path, finding_status="resolved")
 
-    def saturate(status: str) -> Mutation:
+    def saturate(fields: dict) -> Mutation:
         def mutate(payload: dict) -> None:
             finding = _first(payload, "finding", id=finding_id)
-            finding.update(severity="critical", finding_status=status)
+            finding.update({"severity": "critical", **fields})
             _add_synthetic_critical(payload, finding["application_id"], "finding:synthetic-cap")
 
         return mutate
 
-    base, head = _pair(tmp_path, saturate("resolved"), saturate("open"))
+    base, head = _pair(tmp_path, saturate(before), saturate(after))
     result = DiffService().diff(base, head)
-    assert all(d["delta"] == 0 for d in result.score_deltas)
-    assert not any(e.kind == "score_changed" for e in result.entries)
-    assert _changed_entry(result, finding_id).severity == "regression"
-    assert diff_exit_code(result, parse_fail_on("regressions")) == 1
+    assert all(d["delta"] >= 0 for d in result.score_deltas)
+    assert [e.entity_id for e in result.regressions()] == [finding_id]
+    assert reason in _changed_entry(result, finding_id).summary
+    cli = runner.invoke(app, ["diff", str(base), str(head), "--fail-on", "regressions"])
+    assert cli.exit_code == 1, cli.output
 
 
 @pytest.mark.parametrize(
