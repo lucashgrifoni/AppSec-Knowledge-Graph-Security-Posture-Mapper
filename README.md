@@ -118,7 +118,7 @@ appsec-kg diff ./build/graph.json ./build/graph.new.json \
 
 Worst-first. These are the scores for the **enriched** graph built by the `ingest` command above — the EPSS and KEV feeds are what drive Payments API to `F` (`SCR-EPSS` on three dependencies, `SCR-KEV` on two). Ingesting the same workspace without `--epss-feed`/`--kev-feed` yields 58/`D`, 80/`B` and 63/`C` instead.
 
-The score is **explainable**: `appsec-kg explain app:payments-api` lists every `SCR-001`, `SCR-EPSS`, `SCR-KEV`, `SCR-BONUS-VEX` factor with the evidence path, the rule id, and the entity it points at.
+The score is **explainable**: `appsec-kg explain app:payments-api` lists every `SCR-001`, `SCR-EPSS`, `SCR-KEV` factor with the evidence path, the rule id, and the entity it points at, and `appsec-kg explain app:marketing-site` shows the `SCR-BONUS-VEX` its own VEX statement (`vex/marketing-site.vex.json`) earns for CVE-2020-11023 in jquery. A VEX statement counts only for the product and component it names.
 
 ## Posture badge
 

@@ -140,6 +140,17 @@ def _parse_cyclonedx_vex(
         parse_optional_datetime(metadata.get("timestamp"), "metadata.timestamp", Path(source_path))
         or ingested_at
     )
+    # The product the document is about, found the way an SBOM names its application: the
+    # `application_id` property first, then the component itself.
+    application_id = next(
+        (
+            prop.get("value")
+            for prop in metadata.get("properties") or []
+            if isinstance(prop, dict) and prop.get("name") == "application_id"
+        ),
+        None,
+    )
+    product = application_id or component.get("bom-ref") or component.get("name")
 
     statements: list[VexStatement] = []
     for idx, raw in enumerate(payload.get("vulnerabilities") or []):
@@ -174,6 +185,7 @@ def _parse_cyclonedx_vex(
                 issued_at=issued_at,
                 affected_vulnerability_id=vuln_id,
                 affected_target_id=str(target_id) if target_id else None,
+                product_id=str(product) if product else None,
                 response=[str(r) for r in response if isinstance(r, str)],
                 statement_format="cyclonedx_vex",
                 provenance=provenance,

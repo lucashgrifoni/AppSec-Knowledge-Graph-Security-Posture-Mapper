@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 
 from appsec_kg.application.parse_result import ParsedBundle, ValidationIssue
 from appsec_kg.domain.entities import EnvironmentEntity, Exposure
-from appsec_kg.domain.enums import RelationshipType
+from appsec_kg.domain.enums import RelationshipType, VexState
 from appsec_kg.domain.relationships import make_edge
 
 
@@ -295,7 +295,10 @@ class RelationshipDeriver:
             bundle.vex_statements,
             key=lambda v: (v.issued_at, v.issuer),
         )
-        winning_by_vuln: dict[str, str] = {}
+        # The latest statement wins per vulnerability *and scope*: statements about two
+        # products (or components) both stand, and the scorer picks, per application and
+        # dependency, the latest one that applies.
+        winning_by_scope: dict[tuple[str, str | None, str | None], str] = {}
         for stmt in sorted_statements:
             alias = stmt.affected_vulnerability_id.upper()
             vuln_id = vuln_by_alias.get(alias)
@@ -313,10 +316,34 @@ class RelationshipDeriver:
                     )
                 )
                 continue
-            winning_by_vuln[vuln_id] = stmt.id
+            winning_by_scope[(vuln_id, stmt.product_id, stmt.affected_target_id)] = stmt.id
 
-        for vuln_id, stmt_id in winning_by_vuln.items():
+        application_refs = {a.id for a in bundle.applications} | {
+            a.name for a in bundle.applications
+        }
+        for (vuln_id, _product, _target), stmt_id in winning_by_scope.items():
             stmt = next(s for s in bundle.vex_statements if s.id == stmt_id)
+            clears = stmt.state in (VexState.NOT_AFFECTED, VexState.FIXED)
+            if clears and stmt.scoped_application(application_refs) is None:
+                where = (
+                    f"in every application that depends on {stmt.affected_target_id}"
+                    if stmt.affected_target_id
+                    else "in every application"
+                )
+                named = f" (it names {stmt.product_id!r})" if stmt.product_id else ""
+                bundle.issues.append(
+                    ValidationIssue(
+                        level="warning",
+                        code="vex-statement-unscoped",
+                        message=(
+                            f"VEX statement {stmt.id} names no catalogued application as "
+                            f"its product{named}, so its {stmt.state.value} clears "
+                            f"{stmt.affected_vulnerability_id} {where}."
+                        ),
+                        source_path=stmt.provenance.source_path,
+                        entity_id=stmt.id,
+                    )
+                )
             bundle.relationships.append(
                 make_edge(
                     RelationshipType.VEX_AFFECTS_VULNERABILITY,

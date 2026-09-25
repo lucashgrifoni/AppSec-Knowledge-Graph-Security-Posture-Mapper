@@ -70,7 +70,7 @@ Enrichment never mutates parser output in place. Each enrichment step:
 2. Walks the bundle, looks up each `Vulnerability` (or `Control` for OpenCRE) by external id.
 3. Replaces matched entities with `model_copy(update=...)` so Pydantic invariants stay intact.
 
-VEX is different - it is a **separate entity** (`VexStatement`) linked via `VEX_AFFECTS_VULNERABILITY`. The scorer reads the winning statement per vulnerability and suppresses penalties accordingly.
+VEX is different - it is a **separate entity** (`VexStatement`) linked via `VEX_AFFECTS_VULNERABILITY`. The scorer reads, per application and dependency, the latest statement that applies to them (its product and component, see `docs/SCORING_MODEL.md`) and suppresses penalties accordingly.
 
 ## Plugin discovery
 

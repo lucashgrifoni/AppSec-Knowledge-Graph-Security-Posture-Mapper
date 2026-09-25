@@ -62,7 +62,7 @@ Grouped by subgraph:
 - `Exposure` - reachability descriptor; `exposure_type`, `target_id`, `endpoint?`.
 
 ### VEX (new in 0.2.0, P0-03)
-- `VexStatement` - vendor/owner conclusion about exploitability; `state`, `justification?`, `issuer`, `issued_at`, `affected_vulnerability_id`, `affected_target_id?`, `response`, `statement_format` (`cyclonedx_vex` / `openvex`).
+- `VexStatement` - vendor/owner conclusion about exploitability; `state`, `justification?`, `issuer`, `issued_at`, `affected_vulnerability_id`, `affected_target_id?` (the component, or an application), `product_id?` (the product of a CycloneDX VEX document), `response`, `statement_format` (`cyclonedx_vex` / `openvex`). The scorer applies a statement only to the product and component it names; see `docs/SCORING_MODEL.md`.
 
 ## New fields added in 0.2.0 / 0.3.0
 

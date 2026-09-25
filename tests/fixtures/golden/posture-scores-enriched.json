@@ -222,10 +222,10 @@
         "rule_id": "SCR-BONUS-NO-CRIT"
       },
       {
-        "description": "Vulnerability CVE-2020-11023 declared not_affected by VEX from Payments Platform Security.",
+        "description": "Vulnerability CVE-2020-11023 declared not_affected by VEX from Marketing Team.",
         "evidence": {
           "vex_format": "cyclonedx_vex",
-          "vex_issuer": "Payments Platform Security",
+          "vex_issuer": "Marketing Team",
           "vex_state": "not_affected"
         },
         "impact": 2,

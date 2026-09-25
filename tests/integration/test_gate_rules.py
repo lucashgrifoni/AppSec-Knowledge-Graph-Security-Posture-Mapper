@@ -21,8 +21,8 @@ Three ways the gate failed open are pinned here:
 `max_severity` now applies the score's own waiver: a finding under an active, unexpired
 exception is not counted, as the score's `SCR-001` / `SCR-002` skip it. It used to count it,
 so the gate could block on a risk that had been formally accepted. A VEX statement waives no
-finding, in the gate as in the score: statements are matched by vulnerability id only, so
-one about another product would clear the same CVE in every application.
+finding, in the gate as in the score: VEX clears a vulnerability in a component of the
+product it names, not a finding.
 """
 
 from __future__ import annotations
@@ -436,8 +436,8 @@ def test_max_severity_still_counts_a_finding_whose_vulnerability_vex_clears(
 def test_a_vex_statement_about_another_product_does_not_clear_the_gate(state: VexState) -> None:
     """A statement scoped to `pkg:app/a` must not clear the same CVE found in app:b.
 
-    VEX statements are matched by vulnerability id only, with no product scope yet, so
-    waiving on them let one application's statement clear the CVE for every application.
+    Waiving a finding on a VEX statement let one application's statement clear the CVE for
+    every application; the gate waives findings on exceptions only.
     """
     vuln, statement, vex_edge = _vex_on(
         "vuln:CVE-2024-9999", "CVE-2024-9999", state, target="pkg:app/a@1.0"

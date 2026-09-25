@@ -1,2 +1,2 @@
 vulnerability_id,cve,ghsa,vex_id,state,justification,issuer,issued_at,format
-vuln:CVE-2020-11023,CVE-2020-11023,,vex:cdx:CVE-2020-11023:0,not_affected,vulnerable_code_not_in_execute_path,Payments Platform Security,2026-05-01,cyclonedx_vex
+vuln:CVE-2020-11023,CVE-2020-11023,,vex:cdx:CVE-2020-11023:0,not_affected,vulnerable_code_not_in_execute_path,Marketing Team,2026-05-01,cyclonedx_vex

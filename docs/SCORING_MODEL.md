@@ -31,7 +31,7 @@ The scoring engine produces **one score per application**, each auditable down t
 | `SCR-BONUS-TM` | bonus | +5 | shares the +15 cap | application has a threat model | application |
 | `SCR-BONUS-COVERAGE` | bonus | +5 | shares the +15 cap | every required control family is covered | application |
 | **`SCR-BONUS-NO-KEV`** | bonus | +5 | shares the +15 cap | KEV feed ran and no KEV-listed CVE is reachable from the application | application |
-| **`SCR-BONUS-VEX`** | bonus | +2 per suppressed vuln | shares the +15 cap | winning VEX statement is `not_affected` or `fixed` | vex |
+| **`SCR-BONUS-VEX`** | bonus | +2 per suppressed vuln | shares the +15 cap | winning VEX statement for the application is `not_affected` or `fixed` | vex |
 
 Rules in **bold** were added in 0.2.0/0.3.0.
 
@@ -50,12 +50,21 @@ The risk views apply the same status test. `critical-findings-without-control`, 
 
 ## VEX suppression
 
-When a VEX statement (CycloneDX VEX 1.5 or OpenVEX) targets a vulnerability and its winning state is `not_affected` or `fixed`, the scorer:
+A VEX statement (CycloneDX VEX 1.5 or OpenVEX) speaks about a vulnerability in a product, and optionally in one component of it. The scorer applies it to a dependency of an application only when both hold:
 
-1. Skips `SCR-003`, `SCR-004`, `SCR-EPSS`, `SCR-KEV` penalties tied to that vulnerability.
-2. Emits one `SCR-BONUS-VEX` (+2) with evidence `{vex_state, issuer, vex_format}`.
+- **Product.** The statement's product is that application. The product is `product_id` (CycloneDX VEX: the `application_id` entry of `metadata.properties`, else `metadata.component` `bom-ref`, else its `name`), or `affected_target_id` when it names an application (an OpenVEX `products` entry such as `app:payments-api`). It matches an application by id or by name.
+- **Component.** When `affected_target_id` (CycloneDX `affects[0].ref`, OpenVEX `products[0]`) names something other than an application, it must be the dependency's purl or id.
 
-Resolution is **last-wins**: the statement with the highest `issued_at` wins; ties break by `issuer` alphabetically.
+A statement whose product matches no catalogued application keeps the old behaviour, applying wherever the vulnerability is (still restricted to its component, if it names one), and `validate` / `ingest` warn `vex-statement-unscoped` when such a statement is `not_affected` or `fixed`.
+
+When the latest statement that applies is `not_affected` or `fixed`, the scorer:
+
+1. Skips `SCR-003`, `SCR-004`, `SCR-EPSS`, `SCR-KEV` penalties tied to that vulnerability in that dependency.
+2. Emits one `SCR-BONUS-VEX` (+2) per vulnerability and application, with evidence `{vex_state, issuer, vex_format}`.
+
+Resolution is **last-wins** among the statements that apply: the one with the highest `issued_at` wins; ties break by `issuer` alphabetically. Ingest links the latest statement per vulnerability, product and target, so statements about two products both stand.
+
+In the demo workspace, `vex/marketing-site.vex.json` (product `app:marketing-site`, component `pkg:npm/jquery@3.5.0`) declares CVE-2020-11023 `not_affected`, and only the Marketing Site gets its `SCR-BONUS-VEX`.
 
 ## Capped penalties
 

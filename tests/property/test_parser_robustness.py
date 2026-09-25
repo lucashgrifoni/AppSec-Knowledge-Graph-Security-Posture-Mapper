@@ -156,7 +156,7 @@ CASES = [
     Case("cyclonedx", _entry(parse_cyclonedx), "app.cyclonedx.json", "json", _json_file(DEMO / "sbom/payments-api.cyclonedx.json")),
     Case("spdx", _entry(parse_spdx), "app.spdx.json", "json", lambda: SPDX_SEED),
     Case("osv", _entry(parse_osv), "osv.json", "json", _json_file(DEMO / "findings/osv/osv-payments-api.json")),
-    Case("cyclonedx_vex", _entry(parse_vex), "app.vex.json", "json", _json_file(DEMO / "vex/payments-api.vex.json")),
+    Case("cyclonedx_vex", _entry(parse_vex), "app.vex.json", "json", _json_file(DEMO / "vex/marketing-site.vex.json")),
     Case("openvex", _entry(parse_vex), "app.openvex.json", "json", lambda: OPENVEX_SEED),
     Case("trivy", _entry(parse_trivy), "a.trivy.json", "json", _json_file(FIXTURES / "scanners/marketing-site.trivy.json")),
     Case("grype", _entry(parse_grype), "a.grype.json", "json", _json_file(FIXTURES / "scanners/admin-portal.grype.json")),

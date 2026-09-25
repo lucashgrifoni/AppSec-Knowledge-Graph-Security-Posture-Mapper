@@ -27,7 +27,7 @@ The queries that list or count findings as risk (`critical-findings-without-cont
 | --- | --- | --- |
 | `kev-exposed-applications` | critical | Applications carrying CISA KEV-listed CVEs (requires `--kev-feed`). Internet-facing apps first. |
 | `epss-prioritized-findings` | high | Vulnerable dependencies ranked by EPSS exploit probability >= 0.5 (requires `--epss-feed`). |
-| `vex-suppressed-vulnerabilities` | medium | Vulnerabilities suppressed by a winning `not_affected`/`fixed` VEX statement (audit view). |
+| `vex-suppressed-vulnerabilities` | medium | `not_affected`/`fixed` VEX statements linked to a vulnerability, the latest per product and target (audit view). A statement clears the vulnerability only in the product and component it names, which the rows do not show. |
 
 ## 0.3.0 additions (9, P1-09)
 

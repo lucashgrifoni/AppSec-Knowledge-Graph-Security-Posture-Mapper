@@ -295,7 +295,7 @@ class ScoringService:
                     if key in seen_deps:
                         continue
                     seen_deps.add(key)
-                    suppressed, stmt = self._is_vex_suppressed(graph, vuln.id)
+                    suppressed, stmt = self._is_vex_suppressed(graph, vuln.id, app, dep)
                     if suppressed and stmt is not None:
                         if vuln.id not in suppressed_seen:
                             suppressed_seen.add(vuln.id)
@@ -379,7 +379,7 @@ class ScoringService:
                         continue
                     if vuln.epss_score is None:
                         continue
-                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id)
+                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id, app, dep)
                     if suppressed:
                         continue
                     key = (dep.id, vuln.id)
@@ -450,7 +450,7 @@ class ScoringService:
                         continue
                     if not vuln.kev_listed or vuln.id in seen_vulns:
                         continue
-                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id)
+                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id, app, dep)
                     if suppressed:
                         continue
                     seen_vulns.add(vuln.id)
@@ -658,12 +658,23 @@ class ScoringService:
         out.sort(key=lambda f: f.id)
         return out
 
-    def _winning_vex(self, graph: SecurityGraph, vuln_id: str) -> VexStatement | None:
-        """Return the latest VEX statement that targets this vulnerability, if any."""
+    def _winning_vex(
+        self, graph: SecurityGraph, vuln_id: str, app: Application, dep: Dependency
+    ) -> VexStatement | None:
+        """Return the latest VEX statement on this vulnerability that applies to ``dep``
+        as a component of ``app`` (see :meth:`VexStatement.applies_to`), if any."""
+        statements = [
+            stmt
+            for edge in graph.incoming(vuln_id, RelationshipType.VEX_AFFECTS_VULNERABILITY)
+            if isinstance(stmt := graph.entity(edge.source_id), VexStatement)
+        ]
+        if not statements:
+            return None
+        applications = graph.nodes_by_kind(EntityKind.APPLICATION)
+        application_refs = {a.id for a in applications} | {a.name for a in applications}
         winning: VexStatement | None = None
-        for edge in graph.incoming(vuln_id, RelationshipType.VEX_AFFECTS_VULNERABILITY):
-            stmt = graph.entity(edge.source_id)
-            if not isinstance(stmt, VexStatement):
+        for stmt in statements:
+            if not stmt.applies_to(app, dep, application_refs):
                 continue
             if winning is None or (stmt.issued_at, stmt.issuer) > (
                 winning.issued_at,
@@ -673,9 +684,9 @@ class ScoringService:
         return winning
 
     def _is_vex_suppressed(
-        self, graph: SecurityGraph, vuln_id: str
+        self, graph: SecurityGraph, vuln_id: str, app: Application, dep: Dependency
     ) -> tuple[bool, VexStatement | None]:
-        stmt = self._winning_vex(graph, vuln_id)
+        stmt = self._winning_vex(graph, vuln_id, app, dep)
         if stmt is None:
             return False, None
         suppressed = stmt.state in (VexState.NOT_AFFECTED, VexState.FIXED)
