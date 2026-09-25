@@ -9,10 +9,14 @@ order.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from appsec_kg.domain.enums import FindingStatus
+
+if TYPE_CHECKING:
+    from appsec_kg.domain.entities import Application, Dependency, VexStatement
 
 # Statuses that say the finding is not a risk at all, with or without an exception.
 _NOT_A_RISK: frozenset[FindingStatus] = frozenset(
@@ -32,6 +36,28 @@ def finding_is_open_risk(status: FindingStatus, *, excepted: bool) -> bool:
     if status in _NOT_A_RISK:
         return False
     return not (status is FindingStatus.ACCEPTED_RISK and excepted)
+
+
+def winning_vex_statement(
+    statements: Iterable[VexStatement],
+    app: Application,
+    dep: Dependency,
+    application_refs: Collection[str],
+) -> VexStatement | None:
+    """The statement that decides a vulnerability of ``dep`` in ``app``, if any.
+
+    Among ``statements`` (those on the vulnerability) that apply to ``dep`` in ``app``
+    (:meth:`VexStatement.applies_to`), the latest ``issued_at`` wins, ties broken by
+    ``issuer``. ``application_refs`` holds the id and name of every catalogued application.
+    The score and the ``vex-suppressed-vulnerabilities`` query both decide with it.
+    """
+    winning: VexStatement | None = None
+    for stmt in statements:
+        if not stmt.applies_to(app, dep, application_refs):
+            continue
+        if winning is None or (stmt.issued_at, stmt.issuer) > (winning.issued_at, winning.issuer):
+            winning = stmt
+    return winning
 
 
 @dataclass(frozen=True)

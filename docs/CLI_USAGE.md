@@ -47,7 +47,7 @@ appsec-kg validate ./examples/demo-workspace
 
 Two missing inputs are reported as warnings, so `validate` still exits 0: no `catalog/applications.yaml` (`missing-file`), and no findings file at all under `findings/` (`*.sarif`, `*.trivy.json`, `*.grype.json`, `*.gitleaks.json`, `*.dependabot.json`: `no-findings-sources`). Without the first, nothing is scored. Without the second, the graph holds no finding, which looks the same as a clean scan. `ingest` records both in `graph.json` under `metadata.issues`, and `gate` reads the second back: a `max_severity` rule on that graph exits 3 (see `gate` below).
 
-A `not_affected` or `fixed` VEX statement whose product matches no catalogued application raises `vex-statement-unscoped`: it clears the vulnerability in every application that has it (see [`docs/SCORING_MODEL.md`](SCORING_MODEL.md#vex-suppression)).
+Two kinds of VEX statement raise `vex-statement-unscoped` (see [`docs/SCORING_MODEL.md`](SCORING_MODEL.md#vex-suppression)): a `not_affected` or `fixed` statement that names no product, or only its own component, which clears the vulnerability in every application that has it; and a statement in any state that names a product no application matches, which applies to no application. Two VEX statements with the same id (an OpenVEX `@id` repeated) raise `vex-duplicate-id`, and only the first is ingested.
 
 A finding marked `accepted_risk` that no active, unexpired exception in `controls/exceptions.yaml` covers raises an `accepted-risk-without-exception` warning: it still counts as open risk in the score, the risk queries and the gate (see [`docs/SCORING_MODEL.md`](SCORING_MODEL.md#finding-status)).
 

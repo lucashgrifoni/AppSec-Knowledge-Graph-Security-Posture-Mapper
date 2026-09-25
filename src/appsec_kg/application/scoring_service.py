@@ -33,6 +33,7 @@ from appsec_kg.domain.scoring import (
     ScoreFactor,
     apply_capped_penalty,
     finding_is_open_risk,
+    winning_vex_statement,
 )
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
 from appsec_kg.observability import get_logger
@@ -677,8 +678,8 @@ class ScoringService:
     def _winning_vex(
         self, graph: SecurityGraph, vuln_id: str, app: Application, dep: Dependency
     ) -> VexStatement | None:
-        """Return the latest VEX statement on this vulnerability that applies to ``dep``
-        as a component of ``app`` (see :meth:`VexStatement.applies_to`), if any."""
+        """Return the VEX statement on this vulnerability that decides ``dep`` in ``app``
+        (see :func:`winning_vex_statement`), if any."""
         statements = [
             stmt
             for edge in graph.incoming(vuln_id, RelationshipType.VEX_AFFECTS_VULNERABILITY)
@@ -688,16 +689,7 @@ class ScoringService:
             return None
         applications = graph.nodes_by_kind(EntityKind.APPLICATION)
         application_refs = {a.id for a in applications} | {a.name for a in applications}
-        winning: VexStatement | None = None
-        for stmt in statements:
-            if not stmt.applies_to(app, dep, application_refs):
-                continue
-            if winning is None or (stmt.issued_at, stmt.issuer) > (
-                winning.issued_at,
-                winning.issuer,
-            ):
-                winning = stmt
-        return winning
+        return winning_vex_statement(statements, app, dep, application_refs)
 
     def _is_vex_suppressed(
         self, graph: SecurityGraph, vuln_id: str, app: Application, dep: Dependency

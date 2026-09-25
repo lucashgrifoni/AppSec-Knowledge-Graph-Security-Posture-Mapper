@@ -37,6 +37,16 @@ def _slugify(value: str) -> str:
     return _SAFE_ID_RE.sub("-", value).strip("-")
 
 
+def _generated_id(prefix: str, source_path: str, vuln_id: str, idx: int) -> str:
+    """Id for a statement its document gives none: ``<prefix>:<file>:<vulnerability>:<index>``.
+
+    The file name keeps two documents that list one vulnerability at the same index apart
+    (one VEX file per product lists the same CVE first); without it the graph kept one of the
+    two statements and dropped the other.
+    """
+    return f"{prefix}:{_slugify(Path(source_path).name)}:{_slugify(vuln_id)}:{idx}"
+
+
 def _normalize_state(value: object) -> VexState | None:
     if not isinstance(value, str):
         return None
@@ -104,7 +114,7 @@ def _parse_openvex(
             target_id = products[0]
         action = raw.get("action_statement")
         responses = [action] if isinstance(action, str) and action else []
-        statement_id = raw.get("@id") or f"vex:openvex:{_slugify(vuln_id)}:{idx}"
+        statement_id = raw.get("@id") or _generated_id("vex:openvex", source_path, vuln_id, idx)
         statements.append(
             VexStatement(
                 id=statement_id,
@@ -173,7 +183,7 @@ def _parse_cyclonedx_vex(
         response = analysis.get("response") or []
         if not isinstance(response, list):
             response = [str(response)]
-        statement_id = f"vex:cdx:{_slugify(vuln_id)}:{idx}"
+        statement_id = _generated_id("vex:cdx", source_path, vuln_id, idx)
         statements.append(
             VexStatement(
                 id=statement_id,

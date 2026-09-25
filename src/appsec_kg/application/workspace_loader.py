@@ -555,13 +555,33 @@ class WorkspaceLoader:
         return application_id, repository_id
 
     def _load_vex(self, layout: WorkspaceLayout, bundle: ParsedBundle) -> None:
+        seen_ids = {s.id for s in bundle.vex_statements}
         for vex_path in layout.vex_files():
             statements = parse_vex(
                 vex_path,
                 ingested_at=self._now,
                 source_path=layout.relative(vex_path),
             )
-            bundle.vex_statements.extend(statements)
+            for statement in statements:
+                # Generated ids are unique per file, but an OpenVEX `@id` is the author's.
+                # The graph keeps one entity per id, so a repeat is dropped visibly here.
+                if statement.id in seen_ids:
+                    bundle.issues.append(
+                        ValidationIssue(
+                            level="warning",
+                            code="vex-duplicate-id",
+                            message=(
+                                f"another VEX statement already has id {statement.id!r}; this "
+                                f"one ({statement.state.value} on "
+                                f"{statement.affected_vulnerability_id}) is not ingested."
+                            ),
+                            source_path=statement.provenance.source_path,
+                            entity_id=statement.id,
+                        )
+                    )
+                    continue
+                seen_ids.add(statement.id)
+                bundle.vex_statements.append(statement)
 
     def _load_controls(self, layout: WorkspaceLayout, bundle: ParsedBundle) -> None:
         if layout.policies_file.is_file():

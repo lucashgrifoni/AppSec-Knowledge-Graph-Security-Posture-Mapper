@@ -55,14 +55,17 @@ A VEX statement (CycloneDX VEX 1.5 or OpenVEX) speaks about a vulnerability in a
 - **Product.** The statement's product is that application. The product is `product_id` (CycloneDX VEX: the `application_id` entry of `metadata.properties`, else `metadata.component` `bom-ref`, else its `name`), or `affected_target_id` when it names an application (an OpenVEX `products` entry such as `app:payments-api`). It matches an application by id or by name.
 - **Component.** When `affected_target_id` (CycloneDX `affects[0].ref`, OpenVEX `products[0]`) names something other than an application, it must be the dependency's purl or id.
 
-A statement whose product matches no catalogued application keeps the old behaviour, applying wherever the vulnerability is (still restricted to its component, if it names one), and `validate` / `ingest` warn `vex-statement-unscoped` when such a statement is `not_affected` or `fixed`.
+A statement with no catalogued product falls in one of two cases, and `validate` / `ingest` warn `vex-statement-unscoped` about both:
+
+- **It names no product** (no `product_id`, and a target that is not an application), or its product is the very component it names (`product_id` equal to `affected_target_id`, as in a supplier's VEX about its own package). It applies wherever the vulnerability is, still restricted to its component if it names one. The warning is raised when such a statement is `not_affected` or `fixed`.
+- **It names a product no application matches** by id or name: a purl or UUID `bom-ref`, a bare component name, another spelling of an application id, a typo. It applies to no application, whatever its state, since applying it everywhere would let one product's statement clear the vulnerability in another. Give the document the application's id (the `application_id` property, or a `bom-ref` or `name` equal to the application's id or name) to scope it.
 
 When the latest statement that applies is `not_affected` or `fixed`, the scorer:
 
 1. Skips `SCR-003`, `SCR-004`, `SCR-EPSS`, `SCR-KEV` penalties tied to that vulnerability in that dependency.
 2. Emits one `SCR-BONUS-VEX` (+2) per vulnerability and application, with evidence `{vex_state, issuer, vex_format}`.
 
-Resolution is **last-wins** among the statements that apply: the one with the highest `issued_at` wins; ties break by `issuer` alphabetically. Ingest links the latest statement per vulnerability, product and target, so statements about two products both stand.
+Resolution is **last-wins** among the statements that apply: the one with the highest `issued_at` wins; ties break by `issuer` alphabetically. Ingest links the latest statement per vulnerability, product and target, so statements about two products both stand, including one VEX file per product that each list the same CVE. A CycloneDX VEX statement gets the id `vex:cdx:<file name>:<vulnerability>:<index>`, and an OpenVEX statement without an `@id` gets `vex:openvex:<file name>:<vulnerability>:<index>`, so ids from two files never collide. An OpenVEX statement keeps its own `@id`; when two statements share one, `validate` / `ingest` warn `vex-duplicate-id` and ingest only the first, in file name order. The `vex-suppressed-vulnerabilities` query lists a statement by the same rule: only where it is the latest that applies to a dependency of some application, and clears it there.
 
 In the demo workspace, `vex/marketing-site.vex.json` (product `app:marketing-site`, component `pkg:npm/jquery@3.5.0`) declares CVE-2020-11023 `not_affected`, and only the Marketing Site gets its `SCR-BONUS-VEX`.
 

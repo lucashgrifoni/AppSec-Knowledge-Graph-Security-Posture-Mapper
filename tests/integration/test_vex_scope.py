@@ -11,10 +11,11 @@ dependencies only when:
   application, if it names one this workspace catalogs; and
 * its target, when it names a component rather than an application, is that dependency.
 
-A statement that names no catalogued product still applies wherever the vulnerability is
-(restricted to its component, if any), and ingest warns `vex-statement-unscoped`. Among the
-statements that apply, the latest still wins, and ingest links the latest per scope, not
-per vulnerability.
+A statement that names no product, or names only its own component as a supplier VEX does,
+still applies wherever the vulnerability is (restricted to its component, if any). One that
+names a product no catalogued application matches applies nowhere. Ingest warns
+`vex-statement-unscoped` about both. Among the statements that apply, the latest still wins,
+and ingest links the latest per scope, not per vulnerability.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ import pytest
 from appsec_kg.application.graph_service import GraphService
 from appsec_kg.application.ingest_service import IngestService
 from appsec_kg.application.parse_result import ParsedBundle
+from appsec_kg.application.query_service import QueryService
 from appsec_kg.application.relationship_deriver import RelationshipDeriver
 from appsec_kg.application.scoring_service import ScoringService
 from appsec_kg.domain.entities import (
@@ -176,7 +178,11 @@ SCOPES = [
     pytest.param(None, "app:a", (set(), True), (BOTH, False), id="target-names-the-application"),
     pytest.param("app:a", "pkg:npm/absent@9", (BOTH, False), (BOTH, False), id="component-absent"),
     pytest.param(None, LIB, ({DEP_OTHER}, True), ({DEP_OTHER}, True), id="component-only"),
-    pytest.param("app:unknown", None, (set(), True), (set(), True), id="uncatalogued-product"),
+    pytest.param(LIB, LIB, ({DEP_OTHER}, True), ({DEP_OTHER}, True), id="supplier-vex"),
+    pytest.param("app:unknown", None, (BOTH, False), (BOTH, False), id="uncatalogued-product"),
+    pytest.param(
+        "app:unknown", LIB, (BOTH, False), (BOTH, False), id="uncatalogued-product-and-component"
+    ),
     pytest.param(None, None, (set(), True), (set(), True), id="no-scope"),
 ]
 
@@ -200,6 +206,7 @@ def test_a_statement_clears_only_the_product_and_component_it_names(
         pytest.param("App A", None, False, id="product-by-name"),
         pytest.param(None, "app:a", False, id="target-names-the-application"),
         pytest.param(None, LIB, True, id="component-only"),
+        pytest.param(LIB, LIB, True, id="supplier-vex"),
         pytest.param("app:unknown", None, True, id="uncatalogued-product"),
         pytest.param(None, None, True, id="no-scope"),
     ],
@@ -216,6 +223,19 @@ def test_an_unscoped_statement_that_clears_nothing_raises_no_warning() -> None:
     bundle = _bundle(_statement(state=VexState.AFFECTED))
 
     assert _unscoped_warnings(bundle) == []
+
+
+@pytest.mark.parametrize("state", [VexState.NOT_AFFECTED, VexState.AFFECTED])
+def test_ingest_warns_that_a_statement_about_an_uncatalogued_product_applies_nowhere(
+    state: VexState,
+) -> None:
+    """Even an `affected` statement is worth the warning: it overrides nothing either."""
+    bundle = _bundle(_statement(product="app:unknown", state=state))
+
+    [issue] = [i for i in bundle.issues if i.code == "vex-statement-unscoped"]
+    assert issue.entity_id == "vex:1"
+    assert "'app:unknown'" in issue.message
+    assert "applies to no application" in issue.message
 
 
 def test_statements_for_two_products_are_both_linked_and_applied() -> None:
@@ -283,6 +303,52 @@ def test_kev_and_epss_penalties_are_cleared_only_in_the_product_named() -> None:
     assert {"SCR-KEV", "SCR-EPSS"} <= rules("app:b")
 
 
+# (statements, the vex_id of each row)
+SUPPRESSED_ROWS = [
+    pytest.param([_statement(product="app:a", target=LIB)], ["vex:1"], id="clears-one-dependency"),
+    pytest.param([_statement()], ["vex:1"], id="clears-everywhere-listed-once"),
+    pytest.param(
+        [_statement("vex:a", product="app:a"), _statement("vex:b", product="app:b")],
+        ["vex:a", "vex:b"],
+        id="two-products",
+    ),
+    pytest.param(
+        [
+            _statement(
+                "vex:old", product="app:a", target=LIB, issued_at=datetime(2026, 1, 1, tzinfo=UTC)
+            ),
+            _statement(
+                "vex:new",
+                product="app:a",
+                state=VexState.AFFECTED,
+                issued_at=datetime(2026, 2, 1, tzinfo=UTC),
+            ),
+        ],
+        [],
+        id="superseded-in-its-product",
+    ),
+    pytest.param(
+        [_statement(product="app:a", target="pkg:npm/absent@9")], [], id="component-absent"
+    ),
+    pytest.param([_statement(product="app:unknown")], [], id="uncatalogued-product"),
+    pytest.param([_statement(state=VexState.AFFECTED)], [], id="affected"),
+]
+
+
+@pytest.mark.parametrize(("statements", "listed"), SUPPRESSED_ROWS)
+def test_vex_suppressed_vulnerabilities_lists_a_statement_only_where_it_clears(
+    statements: list[VexStatement], listed: list[str]
+) -> None:
+    """Ingest links more than one statement per vulnerability, so being linked is not enough:
+    a row needs the statement to be the latest that applies to a dependency of some
+    application, and to clear it there, as the scorer decides."""
+    graph = GraphService().build(_bundle(*statements))
+
+    rows = QueryService().run(graph, "vex-suppressed-vulnerabilities").rows
+
+    assert [r["vex_id"] for r in rows] == listed
+
+
 # --------------------------------------------------------------------------- demo
 
 
@@ -342,3 +408,205 @@ def test_the_old_demo_payments_statement_no_longer_clears_the_marketing_site(
         "app:admin-portal": [],
         "app:marketing-site": [],
     }
+
+
+# --------------------------------------------------------------------------- VEX files
+
+LODASH_CVE = "CVE-2022-98765"
+LODASH = "pkg:pypi/lodash-compat@4.17.15"
+JQUERY_CVE = "CVE-2020-11023"
+JQUERY = "pkg:npm/jquery@3.5.0"
+MARKETING = {"bom-ref": "app:marketing-site", "type": "application", "name": "marketing-site"}
+PAYMENTS = {"bom-ref": "app:payments-api", "type": "application", "name": "payments-api"}
+
+
+def _cdx_vex(
+    cve: str,
+    ref: str,
+    *,
+    component: dict | None,
+    vendor: str,
+    timestamp: str = "2026-05-01T00:00:00Z",
+    state: str = "not_affected",
+) -> dict:
+    metadata: dict = {"timestamp": timestamp, "tools": [{"vendor": vendor}]}
+    if component is not None:
+        metadata["component"] = component
+    return {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "version": 1,
+        "metadata": metadata,
+        "vulnerabilities": [{"id": cve, "analysis": {"state": state}, "affects": [{"ref": ref}]}],
+    }
+
+
+def _demo_with_vex(
+    tmp_path: Path, documents: dict[str, dict], *, jquery_in_payments: bool = False
+) -> Path:
+    """The demo workspace with `documents` as its only VEX files."""
+    workspace = tmp_path / "ws"
+    shutil.copytree(DEMO, workspace)
+    for stale in (workspace / "vex").glob("*.json"):
+        stale.unlink()
+    for name, document in documents.items():
+        (workspace / "vex" / name).write_text(json.dumps(document), encoding="utf-8")
+    if jquery_in_payments:
+        sbom_path = workspace / "sbom" / "payments-api.cyclonedx.json"
+        sbom = json.loads(sbom_path.read_text(encoding="utf-8"))
+        sbom["components"].append(
+            {"bom-ref": JQUERY, "type": "library", "name": "jquery", "version": "3.5.0"}
+            | {"purl": JQUERY}
+        )
+        sbom_path.write_text(json.dumps(sbom), encoding="utf-8")
+    return workspace
+
+
+def _cleared(bundle: ParsedBundle, cve: str) -> dict[str, tuple[bool, bool]]:
+    """Per application: whether `cve` earned `SCR-BONUS-VEX`, and whether it was charged."""
+    graph = GraphService().build(bundle)
+    outcome: dict[str, tuple[bool, bool]] = {}
+    for score in ScoringService(now=NOW).score_applications(graph):
+        bonus = any(
+            f.rule_id == "SCR-BONUS-VEX" and cve in f.description for f in score.positive_factors
+        )
+        charged = any(
+            f.rule_id in ("SCR-003", "SCR-004") and cve in f.description
+            for f in score.negative_factors
+        )
+        outcome[score.application_id] = (bonus, charged)
+    return outcome
+
+
+def _vex_issues(bundle: ParsedBundle) -> list[tuple[str, str | None]]:
+    return [(i.code, i.entity_id) for i in bundle.issues if i.code.startswith("vex-")]
+
+
+def test_two_product_vex_files_on_one_cve_each_clear_their_own_product(tmp_path: Path) -> None:
+    """Both files list the CVE first: their statements shared the id
+    `vex:cdx:CVE-2022-98765:0`, the graph kept the Marketing one, and the Payments API stayed
+    charged with no warning."""
+    workspace = _demo_with_vex(
+        tmp_path,
+        {
+            "marketing-site.vex.json": _cdx_vex(
+                LODASH_CVE, LODASH, component=MARKETING, vendor="Marketing Team"
+            ),
+            "payments-api.vex.json": _cdx_vex(
+                LODASH_CVE, LODASH, component=PAYMENTS, vendor="Payments Team"
+            ),
+        },
+    )
+    bundle = IngestService(now=NOW).ingest(workspace)
+
+    assert sorted(s.id for s in bundle.vex_statements) == [
+        "vex:cdx:marketing-site.vex.json:CVE-2022-98765:0",
+        "vex:cdx:payments-api.vex.json:CVE-2022-98765:0",
+    ]
+    assert _vex_issues(bundle) == []
+    assert _cleared(bundle, LODASH_CVE) == {
+        "app:payments-api": (True, False),
+        "app:admin-portal": (False, False),
+        "app:marketing-site": (True, False),
+    }
+
+
+def test_a_newer_product_file_overrides_an_older_unscoped_file(tmp_path: Path) -> None:
+    """With the shared id, the graph kept the older unscoped `not_affected` and dropped the
+    Payments API's newer `affected`, so the CVE stayed cleared there (fail-open)."""
+    workspace = _demo_with_vex(
+        tmp_path,
+        {
+            "a-vendor.vex.json": _cdx_vex(
+                LODASH_CVE,
+                LODASH,
+                component=None,
+                vendor="Vendor",
+                timestamp="2026-04-01T00:00:00Z",
+            ),
+            "payments-api.vex.json": _cdx_vex(
+                LODASH_CVE,
+                LODASH,
+                component=PAYMENTS,
+                vendor="Payments Team",
+                timestamp="2026-06-01T00:00:00Z",
+                state="affected",
+            ),
+        },
+    )
+    bundle = IngestService(now=NOW).ingest(workspace)
+
+    assert _vex_issues(bundle) == [
+        ("vex-statement-unscoped", "vex:cdx:a-vendor.vex.json:CVE-2022-98765:0")
+    ]
+    assert _cleared(bundle, LODASH_CVE) == {
+        "app:payments-api": (False, True),
+        "app:admin-portal": (False, False),
+        "app:marketing-site": (True, False),
+    }
+
+
+def test_a_repeated_openvex_statement_id_is_reported_and_ingested_once(tmp_path: Path) -> None:
+    """An OpenVEX `@id` is the author's and is kept, so two statements can still share one."""
+
+    def openvex(status: str) -> dict:
+        return {
+            "@context": "https://openvex.dev/ns/v0.2.0",
+            "author": "Vendor",
+            "timestamp": "2026-05-01T00:00:00Z",
+            "statements": [
+                {
+                    "@id": "https://example.com/vex/lodash",
+                    "vulnerability": {"name": LODASH_CVE},
+                    "status": status,
+                    "products": [{"@id": LODASH}],
+                }
+            ],
+        }
+
+    workspace = _demo_with_vex(
+        tmp_path,
+        {"a.openvex.json": openvex("affected"), "b.openvex.json": openvex("not_affected")},
+    )
+    bundle = IngestService(now=NOW).ingest(workspace)
+
+    [statement] = bundle.vex_statements
+    assert statement.provenance.source_path == "vex/a.openvex.json"
+    assert statement.state is VexState.AFFECTED
+    assert _vex_issues(bundle) == [("vex-duplicate-id", "https://example.com/vex/lodash")]
+
+
+@pytest.mark.parametrize(
+    ("component", "cleared_in"),
+    [
+        pytest.param(MARKETING, {"app:marketing-site"}, id="catalogued-bom-ref"),
+        pytest.param(
+            {"bom-ref": "pkg:npm/marketing-site@3.1.0", "type": "application"},
+            set(),
+            id="purl-bom-ref",
+        ),
+        pytest.param({"type": "application", "name": "marketing-site"}, set(), id="name-only"),
+        pytest.param({"bom-ref": "App:Marketing-Site", "type": "application"}, set(), id="case"),
+        pytest.param({"bom-ref": "app:marketing-sitee", "type": "application"}, set(), id="typo"),
+    ],
+)
+def test_a_statement_about_an_uncatalogued_product_clears_no_application(
+    tmp_path: Path, component: dict, cleared_in: set[str]
+) -> None:
+    """The Payments API also ships jquery. The product only failed to match the catalog, and
+    the Marketing statement used to clear the CVE in the Payments API too."""
+    workspace = _demo_with_vex(
+        tmp_path,
+        {
+            "marketing-site.vex.json": _cdx_vex(
+                JQUERY_CVE, JQUERY, component=component, vendor="Marketing Team"
+            )
+        },
+        jquery_in_payments=True,
+    )
+    bundle = IngestService(now=NOW).ingest(workspace)
+
+    outcome = _cleared(bundle, JQUERY_CVE)
+    assert {app for app, (bonus, _charged) in outcome.items() if bonus} == cleared_in
+    unscoped = [code for code, _ in _vex_issues(bundle) if code == "vex-statement-unscoped"]
+    assert len(unscoped) == (0 if cleared_in else 1)

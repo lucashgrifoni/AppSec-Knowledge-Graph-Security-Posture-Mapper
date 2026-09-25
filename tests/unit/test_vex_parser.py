@@ -203,3 +203,56 @@ def test_openvex_statement_names_its_product_as_the_target(tmp_path: Path) -> No
     [stmt] = parse_vex(path, ingested_at=INGESTED_AT, source_path="vex/p.openvex.json")
     assert stmt.product_id is None
     assert stmt.affected_target_id == "app:payments-api"
+
+
+_CDX_ONE_CVE = {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.5",
+    "metadata": {},
+    "vulnerabilities": [{"id": "CVE-2024-1234", "analysis": {"state": "not_affected"}}],
+}
+_OPENVEX_ONE_CVE = {
+    "@context": "https://openvex.dev/ns/v0.2.0",
+    "author": "sec",
+    "statements": [{"vulnerability": {"name": "CVE-2024-1234"}, "status": "not_affected"}],
+}
+
+
+@pytest.mark.parametrize(
+    ("payload", "suffix", "prefix"),
+    [
+        pytest.param(_CDX_ONE_CVE, ".vex.json", "vex:cdx", id="cyclonedx-vex"),
+        pytest.param(_OPENVEX_ONE_CVE, ".openvex.json", "vex:openvex", id="openvex-without-id"),
+    ],
+)
+def test_a_generated_statement_id_names_its_file(
+    tmp_path: Path, payload: dict, suffix: str, prefix: str
+) -> None:
+    """Ids were `<prefix>:<vulnerability>:<index>`: two files listing one CVE first collided,
+    and the graph kept only the first statement."""
+    ids = []
+    for stem in ("marketing-site", "payments-api"):
+        path = _write(tmp_path, f"{stem}{suffix}", payload)
+        [stmt] = parse_vex(path, ingested_at=INGESTED_AT, source_path=f"vex/{stem}{suffix}")
+        ids.append(stmt.id)
+
+    assert ids == [
+        f"{prefix}:marketing-site{suffix}:CVE-2024-1234:0",
+        f"{prefix}:payments-api{suffix}:CVE-2024-1234:0",
+    ]
+
+
+def test_an_openvex_statement_keeps_its_own_id(tmp_path: Path) -> None:
+    payload = {
+        **_OPENVEX_ONE_CVE,
+        "statements": [
+            {
+                "@id": "https://example.com/vex/1",
+                "vulnerability": {"name": "CVE-2024-1234"},
+                "status": "not_affected",
+            }
+        ],
+    }
+    path = _write(tmp_path, "a.openvex.json", payload)
+    [stmt] = parse_vex(path, ingested_at=INGESTED_AT, source_path="vex/a.openvex.json")
+    assert stmt.id == "https://example.com/vex/1"
