@@ -276,6 +276,8 @@ Embed in any README with:
 ![posture](./reports/badge.svg)
 ```
 
+`--label` is free text; it is escaped, so `R&D` or `<team>` print as written. A graph with no application to grade (an empty graph, or one ingested without `catalog/applications.yaml`) gives a gray `n/a` badge and exit 0: the badge never shows a grade that was not computed, and it is not a verdict. To fail a pipeline on such a graph, use `gate`, which exits 3.
+
 ## Output files
 
 Every file a command writes goes through the same checks: `--out` of any command, `gate --sarif-out`, and the default targets of `ingest`, `report`, `export` and `badge`.

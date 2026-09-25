@@ -128,7 +128,7 @@ The score is **explainable**: `appsec-kg explain app:payments-api` lists every `
 ![posture](./reports/badge.svg)
 ```
 
-The badge reports the **worst** grade across all applications - the conservative choice a release gate would make.
+The badge reports the **worst** grade across all applications - the conservative choice a release gate would make. A graph with no application to grade gets a gray `n/a` badge, not a grade; `gate` is what fails a pipeline on it.
 
 ## Documentation
 
