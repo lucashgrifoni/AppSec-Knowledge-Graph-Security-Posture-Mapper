@@ -125,9 +125,16 @@ def _same_file(a: Path, b: Path) -> bool:
     ``resolve()`` alone sees two names for one file as two files: a hard link, or another
     letter case on a case-insensitive file system that does not canonicalize it (macOS).
     `samefile()` compares the files themselves, but needs both to exist.
+
+    Python 3.12's `exists()` re-raises EACCES (3.13 returns False). A path that cannot be
+    stat'ed falls back to comparing names: it cannot be opened either, so the write that
+    follows reports the error.
     """
-    if a.exists() and b.exists():
-        return a.samefile(b)
+    try:
+        if a.exists() and b.exists():
+            return a.samefile(b)
+    except OSError:
+        pass
     return a.resolve() == b.resolve()
 
 
@@ -139,16 +146,20 @@ def _guard_output_path(out: Path, *sources: Path, option: str = "--out") -> None
     the query result, exit 0, and print "wrote ...". A directory target used to surface
     as a bare `PermissionError`, which sends the user after file ACLs instead.
     """
-    if out.is_dir():
+    try:
+        is_dir = out.is_dir()
+        clash = next((s for s in sources if _same_file(out, s)), None)
+    except OSError:
+        # Python 3.12 re-raises EACCES from `is_dir()` (e.g. `--out /root/x.json` as a
+        # non-root user). A path that cannot be stat'ed cannot be opened either: the write
+        # reports it as EXPORT_ERROR (exit 2) instead of a traceback with exit 1.
+        return
+    if is_dir:
         raise ExportError(
             f"{option} must be a file path, not a directory: {out}",
             code="INVALID_OUTPUT_PATH",
             hint=f"Pass a file name, e.g. {option} ./reports/result.json.",
         )
-    try:
-        clash = next((s for s in sources if _same_file(out, s)), None)
-    except OSError:  # pragma: no cover - unresolvable path, let the write report it
-        return
     if clash is not None:
         raise ExportError(
             f"{option} would overwrite an input of this command: {clash}",
@@ -800,13 +811,14 @@ def export_cmd(
         ) from exc
     if fmt_norm == "csv":
         out_dir = (out if out is not None else Path("reports/csv")).resolve()
-        if out_dir.exists() and not out_dir.is_dir():
-            raise ExportError(
-                f"--out must be a directory for --format csv, not a file: {out_dir}",
-                code="INVALID_OUTPUT_PATH",
-                hint="Pass a directory, e.g. --out ./reports/csv.",
-            )
         try:
+            # Inside the try: Python 3.12's `exists()` re-raises EACCES.
+            if out_dir.exists() and not out_dir.is_dir():
+                raise ExportError(
+                    f"--out must be a directory for --format csv, not a file: {out_dir}",
+                    code="INVALID_OUTPUT_PATH",
+                    hint="Pass a directory, e.g. --out ./reports/csv.",
+                )
             out_dir.mkdir(parents=True, exist_ok=True)
             written = export_csv_bundle(graph, out_dir)
         except OSError as exc:

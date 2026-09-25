@@ -17,6 +17,7 @@ Three defect classes are pinned here:
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
@@ -553,6 +554,16 @@ _UNWRITABLE_CASES = {
     "diff": lambda g, p, o: ["diff", str(g), str(g), "--format", "json", "--out", str(o)],
     "gate_out": lambda g, p, o: ["gate", str(g), "--policy", str(p), "--out", str(o)],
     "gate_sarif_out": lambda g, p, o: ["gate", str(g), "--policy", str(p), "--sarif-out", str(o)],
+    "gate_out_and_sarif_out": lambda g, p, o: [
+        "gate",
+        str(g),
+        "--policy",
+        str(p),
+        "--out",
+        str(o),
+        "--sarif-out",
+        str(o.with_suffix(".sarif")),
+    ],
     "report": lambda g, p, o: ["report", str(g), "--out", str(o)],
     "badge": lambda g, p, o: ["badge", str(g), "--out", str(o)],
     "export_json": lambda g, p, o: ["export", str(g), "--format", "json", "--out", str(o)],
@@ -570,6 +581,35 @@ def test_a_file_that_cannot_be_written_is_exit_two(
     blocker = tmp_path / "a-file"
     blocker.write_text("not a directory", encoding="utf-8")
     # `gate --sarif-out` only runs after a verdict; the demo policy is violated (exit 1).
+    result = runner.invoke(app, _UNWRITABLE_CASES[case](graph_path, POLICY, blocker / "out"))
+
+    assert result.exit_code == 2, result.output
+    assert "EXPORT_ERROR" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+@pytest.mark.parametrize("case", sorted(_UNWRITABLE_CASES))
+def test_a_target_that_cannot_be_stat_ed_is_exit_two(
+    case: str, graph_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Python 3.12's `Path.is_dir()` / `exists()` re-raise EACCES (3.13 returns False), and
+    the output checks called them outside the error handling. `--out /root/x.json` run as
+    a non-root user on Linux therefore ended in a PermissionError traceback with exit 1,
+    which `diff` and `gate` use for "regression" / "violated". Here stat() of anything under
+    `blocker` fails with EACCES, as it does under a directory without search permission,
+    and the write itself fails as well."""
+    blocker = tmp_path.resolve() / "a-file"
+    blocker.write_text("not a directory", encoding="utf-8")
+    locked = str(blocker) + os.sep
+    real_stat = os.stat
+
+    def stat_denied_under_blocker(path: object, *args: object, **kwargs: object) -> object:
+        if isinstance(path, (str, os.PathLike)) and os.fspath(path).startswith(locked):
+            raise PermissionError(errno.EACCES, "Permission denied", os.fspath(path))
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat_denied_under_blocker)
+
     result = runner.invoke(app, _UNWRITABLE_CASES[case](graph_path, POLICY, blocker / "out"))
 
     assert result.exit_code == 2, result.output
