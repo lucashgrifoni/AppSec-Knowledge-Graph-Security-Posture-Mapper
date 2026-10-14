@@ -5,7 +5,7 @@ description: "Trace ordered enrichment, nonfatal integrity records and graph ser
 tags: ["ingestion","provenance","graph"]
 verified:
   - by: openwiki/0.7.2
-    at: 2026-10-14T19:45:00.123Z
+    at: 2026-10-14T23:18:13.641Z
 sources:
   - id: openwiki-source-5fa22a8579c7b1328936182e
     resource: repo://src/appsec_kg/application/graph_service.py

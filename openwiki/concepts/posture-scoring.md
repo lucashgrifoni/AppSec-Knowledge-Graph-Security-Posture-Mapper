@@ -3,9 +3,6 @@ type: "concept"
 title: "Posture score and explanation"
 description: "Interpret base values, capped positive factors, negative factors and configuration that remains unwired."
 tags: ["scoring","posture","explanations"]
-verified:
-  - by: openwiki/0.7.2
-    at: 2026-10-14T19:45:00.123Z
 sources:
   - id: openwiki-source-8bd3cb9f8da1d4a9b155e1d6
     resource: repo://src/appsec_kg/application/scoring_service.py
@@ -14,6 +11,9 @@ sources:
   - id: openwiki-source-b019a7c693ed2a7ce70f4a76
     resource: repo://src/appsec_kg/domain/scoring.py
 generated: { by: "codex", at: "2026-10-14T19:35:46.807Z" }
+verified:
+  - by: openwiki/0.7.2
+    at: 2026-10-14T23:18:13.641Z
 ---
 
 # Posture score and explanation
