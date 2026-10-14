@@ -184,3 +184,7 @@ To report a vulnerability, please follow [`SECURITY.md`](SECURITY.md) - do not o
 ## License
 
 MIT - see [`LICENSE`](LICENSE).
+
+## Repository wiki
+
+[Source-linked repository guide](openwiki/quickstart.md) · [OpenWiki setup and maintenance](docs/openwiki.md).

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4997bf86d17b897862e3c41e35358c641306af034580f75543314fe57a1d8f96",
+  "claims": [
+    {
+      "id": "claim_d36254bade47476e8ac6be289effe02a",
+      "statement": "The package requires Python>=3.12 and registers appsec-kg as appsec_kg.presentation.cli:app.",
+      "evidence": [
+        {
+          "resource": "repo://pyproject.toml#L45-L46",
+          "version": "repo-lines-v1:sha256:d756e3df14427def34d99de7076f626cb3a9ea546f46e62ada1cd2a8ef9906fd:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGVhYjRlYzYzZGU1MTdkYTRjZDhlNWM4MzA3ZmIyYzc3MzdkMzkxOTBhYjY5ZjMyYTVlOWVmODFlYTQ0MTZkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDJiYzhmZjNhYjkxMTZmNWEyMmM4NWM0MDI4M2UyMDliY2Q3MTE4ZWY5MTEzNGI4MTU0NDdjMTMyYTUzNWQ3MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzU5OTA4OWM2MTlmZGQ4YTViNjEyYzUyMTM1ZGU2NmU4ZjAxODllZmU4YzJhYTdlZjJlNTk5NGQxNzJkNjk3MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDJiNTA1NjdiOGYyN2E2ZTBjNDI1MGMxZjhjNWZlY2Y5YTIzNjMyYzJkMzBmZjViODhiM2JlODMwYmNjMjg2NSJ9"
+        },
+        {
+          "resource": "repo://pyproject.toml#L5-L10",
+          "version": "repo-lines-v1:sha256:ccba81f3971462d0936bb91253a3fb5ba2ba04a809f05fc9140c19f3b63eac06:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzAyYTgxYzM4MzZlZGVmMmQwYmExMWQyMzUzZmI2ZGFiYzc3NzE1MGE3Y2E4M2VhMGQ5ZTlhNzAzMTNmZWFiYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMThhMzc3ODVlNzI2ZmY1NjBlNzAwMGFhNzAwYTRlOTJmYjk1OGRmOTNhM2RlNDQ1YzUxMTRhMmQ5NTc3MzBlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2NiNDYxMzQ1YzY5YjY3OGQ3MzljNzkzZTMxN2NhMzljM2IwNjhhNWM0Yjk0MTFkMzIwNDY2OWUwNzYxNGY3MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzY4NjhmM2JiODZmZjQyMzgzNzk5OWY4MmZlYTMzOGMxOTNiOGM1NWRmYWYwYjdiYjQyYWJkNWRhY2ZmYjE2YiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_30d0da8943134e3488848b8126719198",
+      "statement": "IngestService composes file loading, optional feed enrichment, relationship derivation and integrity validation before returning the parsed bundle.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/application/ingest_service.py#L73-L119",
+          "version": "repo-lines-v1:sha256:b912da8f174f4b932af6a7788f352ca8f9cf943320c8262228f6d50b91531568:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1MGM3ZmFmNjFkOGY3MGRmYTAyNzY4MDllYWM3NDhjZTUwNTcyZjdjOWNmNWVjNDMwNjM2MzE3OWQyNWUzNzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhNThlNDViMzZhY2I0MTcwZTcxOGI3Y2JkNjNmNDEzYmJhNTMxYjBkZTNhYTE2ODIxMGNhMjI2YzhiZGViNDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlNGVkOGM0ZDkwN2ZmNjZiODQwZjY3YjdiMjdhMDUwYWJmMjA2ZTZiODUwOTViNDQyZDQ4ZGI2OWJkMDQ2MTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJmMjFlZTllOWFkMTFkYTg0ODRhNzMzNTM0ZTRmZWM0YTFjZjUwNTgyY2JiMDFmYWZmNjIyM2UzNmViMTE1NjcifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-10-14T19:45:00.123Z"
+  }
+}

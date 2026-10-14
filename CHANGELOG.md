@@ -5,6 +5,7 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 ## [Unreleased]
 
 ### Added
+- OpenWiki repository guide with source references, local setup instructions, and documented boundaries for ingestion, queries, and posture scoring.
 - **`Sbom` entities are now emitted** during ingest: the CycloneDX and SPDX parsers each produce one `Sbom` node per document (`sbom_format`, `spec_version`, `document_digest` as a `sha256:` of the file, `component_count`), linked to its `Artifact` via `SBOM_DESCRIBES_ARTIFACT`. Previously the supply-chain entity kinds were modeled but never populated; `Sbom` is now real (the remaining supply-chain kinds stay modeled-only, documented as such in `docs/DATA_MODEL.md`).
 - **Grouped posture scoring**: `appsec-kg score --by owner|environment|exposure|criticality` aggregates per-application scores into one row per group (app count, worst grade, average/min/max score, sorted worst-first), in `table`, `json` or `markdown`. `--by application` (default) is unchanged. New `GroupedScore` model and `scoring_service.group_scores`. Apps with several environments contribute to each; apps with no owner/environment fall into an explicit `(unassigned)` bucket.
 - Property-based tests (`hypothesis`) for the scoring algebra (`tests/unit/test_scoring_properties.py`): pin invariants for score clamping to `[0, 100]`, the bonus cap, `apply_capped_penalty` never crossing its cap, and grade monotonicity. New dev dependency `hypothesis`. This is the regression net before any change to the scoring core.
