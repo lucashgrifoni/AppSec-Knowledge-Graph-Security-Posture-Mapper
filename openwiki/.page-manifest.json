@@ -2,32 +2,32 @@
   "schemaVersion": 1,
   "pages": {
     "/openwiki/architecture/ingestion-and-graph.md": {
+      "gitHead": "212ce3ae4409911857b020ea48046b681adcb040",
+      "sourceFingerprint": "sha256:1341f277575a2b8e1c82a4c08f601833abcaf8a46bb0fd93e1b172373f97b579",
       "pageVersion": "sha256:eadcbd7f0bccee5834da77190404f87e2fb3f7c106e4be4d21c6f0a56d62f097",
       "completedBy": "codex",
-      "completedRunId": "1557aba3-501f-4e1f-8c1c-397272e5df76",
-      "gitHead": "212ce3ae4409911857b020ea48046b681adcb040",
-      "sourceFingerprint": "sha256:1341f277575a2b8e1c82a4c08f601833abcaf8a46bb0fd93e1b172373f97b579"
+      "completedRunId": "1557aba3-501f-4e1f-8c1c-397272e5df76"
     },
     "/openwiki/concepts/posture-scoring.md": {
+      "gitHead": "212ce3ae4409911857b020ea48046b681adcb040",
+      "sourceFingerprint": "sha256:1341f277575a2b8e1c82a4c08f601833abcaf8a46bb0fd93e1b172373f97b579",
       "pageVersion": "sha256:503aead36d0a0c798822f064cfc68ce9444e150bef06566682422139b5e78734",
       "completedBy": "codex",
-      "completedRunId": "1557aba3-501f-4e1f-8c1c-397272e5df76",
-      "gitHead": "212ce3ae4409911857b020ea48046b681adcb040",
-      "sourceFingerprint": "sha256:1341f277575a2b8e1c82a4c08f601833abcaf8a46bb0fd93e1b172373f97b579"
+      "completedRunId": "1557aba3-501f-4e1f-8c1c-397272e5df76"
     },
     "/openwiki/quickstart.md": {
+      "gitHead": "212ce3ae4409911857b020ea48046b681adcb040",
+      "sourceFingerprint": "sha256:1341f277575a2b8e1c82a4c08f601833abcaf8a46bb0fd93e1b172373f97b579",
       "pageVersion": "sha256:4997bf86d17b897862e3c41e35358c641306af034580f75543314fe57a1d8f96",
       "completedBy": "codex",
-      "completedRunId": "1557aba3-501f-4e1f-8c1c-397272e5df76",
-      "gitHead": "212ce3ae4409911857b020ea48046b681adcb040",
-      "sourceFingerprint": "sha256:1341f277575a2b8e1c82a4c08f601833abcaf8a46bb0fd93e1b172373f97b579"
+      "completedRunId": "1557aba3-501f-4e1f-8c1c-397272e5df76"
     },
     "/openwiki/workflows/queries-and-gates.md": {
+      "gitHead": "212ce3ae4409911857b020ea48046b681adcb040",
+      "sourceFingerprint": "sha256:1341f277575a2b8e1c82a4c08f601833abcaf8a46bb0fd93e1b172373f97b579",
       "pageVersion": "sha256:591d5f70ed64642c4eebda5423b225a1b240a33212d99ecbdfc75b17009e093b",
       "completedBy": "codex",
-      "completedRunId": "1557aba3-501f-4e1f-8c1c-397272e5df76",
-      "gitHead": "212ce3ae4409911857b020ea48046b681adcb040",
-      "sourceFingerprint": "sha256:1341f277575a2b8e1c82a4c08f601833abcaf8a46bb0fd93e1b172373f97b579"
+      "completedRunId": "1557aba3-501f-4e1f-8c1c-397272e5df76"
     }
   }
 }
