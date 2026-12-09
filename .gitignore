@@ -46,3 +46,11 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Local OpenWiki integration and generated scheduling scaffold
+/.agents/skills/openwiki/
+/.codex/
+/.github/workflows/openwiki-update.yml
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md

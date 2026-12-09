@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0015b81b63175df2759c0b95594585a7a647eb97d228a8d526f58e1bc186d5a7",
+  "claims": [
+    {
+      "id": "claim_29b41fbbadc34cbe94eb5252c82ac291",
+      "statement": "ApplicationScore adds base, the positive factors capped at bonus_cap and the negative factors, clamps to 0-100, grades at 90/75/60/45 and serializes factor explanations and plugins_applied.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/domain/scoring.py#L76-L148",
+          "version": "repo-lines-v1:sha256:ee743667cc47a89d75d5c0b08a768d79ba6b987f3c481a09ca84f22e20bc4e77:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjYmI4YmI5MWZhMzAxMmE3NTFkYmU4NWYxYzg5NmMzNTNkOGMwZmVjNGQyYTRmZjc1NDk5NWViMTRiOTlhZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZjMWYwMmZkN2VjMWQ0NjJjMGNiODE4Yjk0OGZmZTRmNzE1YjJjMmM0MzI2MzBjMjMyZGZlMzRkNDI3NDNmYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZjMWYwMmZkN2VjMWQ0NjJjMGNiODE4Yjk0OGZmZTRmNzE1YjJjMmM0MzI2MzBjMjMyZGZlMzRkNDI3NDNmYTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d79ac122b093452ca4e5bcd467924a16",
+      "statement": "ScoringService builds scores with SCORING_BASE=100 and BONUS_CAP=15, applies the built-in rule families then plugin rules, and sorts by score then application ID.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/application/scoring_service.py#L164-L206",
+          "version": "repo-lines-v1:sha256:eddb729a3a13402bff2ec7b5474d40327fd0ecc84fe6c0d999b9ff8c895870f2:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYThhMzQ4NWY2ZjRhOTA4MGU5NWY2YjAxYjhjM2ZlZDA4N2YwZGZkNmI2ZDRjNzI5NTFlMzc0MGM0MDNiZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OWI2ZGJiMTJiY2Y2Y2QxMWRkMjVhMmE1ZDM4ZGRjYjM0NDAyZmJhMmRhZGVmMTljNTVjNmU0Mzg4ZjYxMWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwMDBmYmQ4NWI0NDhkZjE2ZmQ4NmIyODM1NzY0N2UzYjBmYzRmOWRmMjdhZDM2NjdkMDA4NzY2MmJjNTVkNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVjM2ZkMTk5NDJiMzRmYzZiYmI2M2U5YWZlYzU4NDA3MDNlMjU2ZTFmNTgwMzY4ZmM0NjM1N2M0OWFhNzk0MzQifQ"
+        },
+        {
+          "resource": "repo://src/appsec_kg/domain/scoring.py#L185-L186",
+          "version": "repo-lines-v1:sha256:606baf9ff4e4dda7d49f744c2e8bf57c30ccae95799bf0f7fd811b00436caed5:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWVmYWI4NTk5NWJlNjM5NzFmMTVlNjNlNTRlNzRlZjA4ZTI2NTlkN2E5ZGYxOTk4MGE5MjY5NjM4NDcyODJkMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWRkNDIzN2JjYjViODhmYTVkY2Q0ZjQ5MDc3N2M1YjFkYjU0OTQ3ZDM3NWJiZjcwZjg1MzdlYmE3ODM3NGM4YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGY4Y2Y2ZTYyMGMwODZkMDMxMjJjMjE1OGQxNjY4NmQyYjNjMGRkYTdiNjVkN2QyNzhiNWQ1YWU4YTYwMzEyYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTM3ZjQxYWQ5NmNlMTUzMzU4YzJmMDJkYTgwNzIyMDlmNDgxM2RkMzc2MGZkNzBhNTE0ODM3YmE2MDc2ZTExOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_5d6cc32468db4c1ba532ed7973c4349e",
+      "statement": "The config module docstring says its schema and loader are not yet wired into the scorer, so the hardcoded scoring defaults apply at runtime.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/domain/config.py#L1-L12",
+          "version": "repo-lines-v1:sha256:033042db5b5684a0bf95be8693fdf84ff6f318a689f1b0886f558b8acb7aeea6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmYmE2NWQ0NzhkZjVlYjFiMmQ5YTY3YmY5YmM4NDYzY2FlNmQxY2JiNmI4Yzc3MTg3YTc1MGFlNzcxZWUzZTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1YjZlODcwNmI0MzA0N2YyYTZkYjY3ZjEzMjYzODU5NTYwNGU2N2YzNjk2Njg3NmNlMDE1OGYwMDUzZTZiZDEifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-12-09T13:13:49.390Z"
+  }
+}

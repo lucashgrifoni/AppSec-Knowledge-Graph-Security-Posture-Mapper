@@ -6,6 +6,7 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 
 ### Added
 - **The scoring model is configurable.** The global `--config <file>` option loads an `appsec-kg.config.yaml` whose weights, caps, bonuses, EPSS thresholds and required control families replace the built-in values in `score`, `report`, `export`, `badge`, `explain`, `gate` and `diff`. The schema existed since 0.3.0 but nothing applied it; the built-in values now live in one place, the defaults of `ScoringConfig`, and `ScoringService(config=...)` accepts one. Without `--config` every score and output is byte-identical to 0.5.0. A missing, malformed or out-of-range file is a `CONFIG_ERROR` (exit 2). Documented under *Tuning the weights* in `docs/SCORING_MODEL.md`.
+- OpenWiki repository guide with source references, local setup instructions, and documented boundaries for ingestion, queries, and posture scoring.
 
 ### Changed
 - The config schema now refuses EPSS thresholds with `medium` above `high`, and a `required_control_families` mapping that does not list exactly the four criticalities.
