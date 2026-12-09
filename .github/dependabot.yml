@@ -16,6 +16,25 @@ updates:
       prefix: "deps"
       include: "scope"
 
+  # Hash-locked CI tooling (.github/requirements/*.in -> *.txt, compiled with
+  # `uv pip compile --universal --generate-hashes`).
+  - package-ecosystem: "pip"
+    directory: "/.github/requirements"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - python
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    cooldown:
+      default-days: 7
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

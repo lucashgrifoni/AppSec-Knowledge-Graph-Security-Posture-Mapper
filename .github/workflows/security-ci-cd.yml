@@ -1,0 +1,482 @@
+# Security CI/CD
+#
+# Adapted from the owner's standard template (5.Templates - YML/security-ci-cd.yml),
+# hardened the same way as Secure-SDLC-Evidence-Collector:
+#   - SAST          : Semgrep (hash-locked CLI), Snyk Code (opt-in, see below)
+#   - SCA           : Trivy (filesystem vuln), Snyk Open Source (opt-in),
+#                     Dependency Review (PR)
+#   - IaC / Pipeline: Trivy (misconfig), KICS (Checkmarx)
+#   - Secrets       : Trivy (secret), Gitleaks (git history)
+#   - Workflow lint : actionlint
+#   - SBOM          : Trivy (CycloneDX), uploaded as a build artifact
+#
+# Deliberate differences from the template:
+#   - No CodeQL job here: .github/workflows/codeql.yml already runs CodeQL for
+#     Python and is a required check of the protect-main ruleset.
+#   - The two Snyk jobs run only when the repository variable SNYK_ENABLED is
+#     "true" and the SNYK_TOKEN secret is set. Without them the jobs show as
+#     skipped, never as a green scan that did not happen. Dependabot PRs get no
+#     secrets, so Snyk is skipped for them too.
+#   - pip-audit stays in ci.yml as the Python dependency audit.
+#
+# Supply-chain hardening:
+#   - Every action is pinned to a commit SHA; the trailing comment is the
+#     release the SHA was resolved from. Dependabot (github-actions) refreshes
+#     them through reviewable pull requests.
+#   - Semgrep installs from .github/requirements/semgrep.txt with
+#     --require-hashes; Dependabot (pip, /.github/requirements) keeps it current.
+#   - Snyk CLI is downloaded at a fixed version and checked against its SHA-256.
+#
+# Harden-Runner runs in egress-policy: audit. After 2-4 weeks of runs, review
+# the observed endpoints per job and switch to `block` with an allowlist.
+#
+# Semgrep severity mapping: WARNING = medium, ERROR = high.
+#
+# Secrets: GITHUB_TOKEN (automatic); SNYK_TOKEN only when SNYK_ENABLED is set;
+# GITLEAKS_LICENSE is needed only for organization accounts, not this one.
+
+name: Security CI/CD
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.13"
+  TRIVY_SEVERITY: "MEDIUM,HIGH,CRITICAL"
+  TRIVY_SKIP_DIRS: ".git,node_modules,dist,build,coverage,.venv"
+  SNYK_SEVERITY_THRESHOLD: "medium"
+
+jobs:
+  sast-semgrep:
+    name: SAST - Semgrep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # --no-deps: the lock lists every dependency with its hash, and it overrides
+      # semgrep's mcp==1.29.0 pin (see .github/requirements/semgrep-overrides.txt),
+      # which pip's resolver would otherwise refuse.
+      - name: Install Semgrep
+        run: python -m pip install --no-deps --require-hashes -r .github/requirements/semgrep.txt
+
+      - name: Scan application and workflow code
+        run: |
+          semgrep scan \
+            --config p/security-audit \
+            --config p/github-actions \
+            --severity WARNING \
+            --sarif --output=semgrep.sarif \
+            --error \
+            --metrics=off \
+            .
+
+      - name: Upload Semgrep SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  sast-snyk-code:
+    name: SAST - Snyk Code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    if: vars.SNYK_ENABLED == 'true' && github.actor != 'dependabot[bot]'
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Snyk CLI reads SNYK_TOKEN from the environment; no `snyk auth` step.
+      - name: Install Snyk CLI
+        run: |
+          set -euo pipefail
+          SNYK_VERSION="1.1307.4"
+          SNYK_SHA256="b0baee4fa4d7d11b7df927a1046cf8137a8a89fafac8101a45c3c0e0777ddc35"
+          mkdir -p "$RUNNER_TEMP/snyk-cli"
+          curl -fsSL -o "$RUNNER_TEMP/snyk-cli/snyk" "https://downloads.snyk.io/cli/v${SNYK_VERSION}/snyk-linux"
+          echo "${SNYK_SHA256}  $RUNNER_TEMP/snyk-cli/snyk" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/snyk-cli/snyk"
+          echo "$RUNNER_TEMP/snyk-cli" >> "$GITHUB_PATH"
+
+      - name: Run Snyk Code
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: >
+          snyk code test
+          --severity-threshold=${{ env.SNYK_SEVERITY_THRESHOLD }}
+          --sarif-file-output=snyk-code.sarif
+
+      - name: Upload Snyk Code SARIF
+        if: always() && hashFiles('snyk-code.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: snyk-code.sarif
+          category: snyk-code
+
+  sca-snyk:
+    name: SCA - Snyk Open Source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    if: vars.SNYK_ENABLED == 'true' && github.actor != 'dependabot[bot]'
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # Snyk cannot read a pyproject.toml-only project; give it the resolved
+      # runtime dependencies as a requirements file.
+      - name: Resolve Python dependency manifest
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/snyk-venv"
+          "$RUNNER_TEMP/snyk-venv/bin/python" -m pip install --quiet .
+          "$RUNNER_TEMP/snyk-venv/bin/python" -m pip freeze --exclude-editable | grep -v '^appsec-kg' > requirements.snyk.txt
+
+      - name: Install Snyk CLI
+        run: |
+          set -euo pipefail
+          SNYK_VERSION="1.1307.4"
+          SNYK_SHA256="b0baee4fa4d7d11b7df927a1046cf8137a8a89fafac8101a45c3c0e0777ddc35"
+          mkdir -p "$RUNNER_TEMP/snyk-cli"
+          curl -fsSL -o "$RUNNER_TEMP/snyk-cli/snyk" "https://downloads.snyk.io/cli/v${SNYK_VERSION}/snyk-linux"
+          echo "${SNYK_SHA256}  $RUNNER_TEMP/snyk-cli/snyk" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/snyk-cli/snyk"
+          echo "$RUNNER_TEMP/snyk-cli" >> "$GITHUB_PATH"
+
+      - name: Run Snyk Open Source scan
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: >
+          snyk test
+          --file=requirements.snyk.txt
+          --package-manager=pip
+          --command="$RUNNER_TEMP/snyk-venv/bin/python"
+          --severity-threshold=${{ env.SNYK_SEVERITY_THRESHOLD }}
+          --sarif-file-output=snyk-oss.sarif
+
+      - name: Upload Snyk Open Source SARIF
+        if: always() && hashFiles('snyk-oss.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: snyk-oss.sarif
+          category: snyk-oss
+
+  sca-trivy:
+    name: SCA - Trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan dependencies for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: ${{ env.TRIVY_SEVERITY }}
+          ignore-unfixed: true
+          exit-code: "1"
+          format: sarif
+          output: trivy-deps.sarif
+          skip-dirs: ${{ env.TRIVY_SKIP_DIRS }}
+
+      - name: Upload Trivy dependency SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-deps.sarif
+          category: trivy-deps
+
+  iac-and-pipeline-trivy:
+    name: IaC and Pipeline - Trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan IaC and workflow misconfigurations
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig
+          severity: ${{ env.TRIVY_SEVERITY }}
+          exit-code: "1"
+          format: sarif
+          output: trivy-iac.sarif
+          skip-dirs: ${{ env.TRIVY_SKIP_DIRS }}
+
+      - name: Upload Trivy IaC SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-iac.sarif
+          category: trivy-iac
+
+  iac-kics:
+    name: IaC - KICS (Checkmarx)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan IaC with KICS
+        uses: Checkmarx/kics-github-action@5452991e26981bafd49ea1b871c116e49b27fdb7 # v2.2.3
+        with:
+          path: "."
+          output_path: kics-results
+          output_formats: sarif
+          fail_on: medium,high,critical
+          enable_comments: false
+          enable_annotations: false
+          exclude_paths: ".git,node_modules,dist,build,coverage,.venv"
+
+      - name: Upload KICS SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: kics-results/results.sarif
+          category: kics
+
+  secrets-trivy:
+    name: Secrets - Trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan repository files for secrets
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          severity: ${{ env.TRIVY_SEVERITY }}
+          exit-code: "1"
+          format: sarif
+          output: trivy-secrets.sarif
+          skip-dirs: ${{ env.TRIVY_SKIP_DIRS }}
+
+      - name: Upload Trivy secrets SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-secrets.sarif
+          category: trivy-secrets
+
+  secrets-history-gitleaks:
+    name: Secrets History - Gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Scan git history for leaked secrets
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+          GITLEAKS_ENABLE_SUMMARY: "true"
+
+  dependency-review:
+    name: SCA - Dependency Review (PR)
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Review new dependencies introduced by the pull request
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: on-failure
+
+  sbom:
+    name: SBOM - CycloneDX
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Repository view (source tree). The release SBOM of the installed
+      # package is produced by release-sbom.yml.
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: sbom.cdx.json
+          skip-dirs: ${{ env.TRIVY_SKIP_DIRS }}
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 90
+
+  workflow-lint:
+    name: Workflow Lint - actionlint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint GitHub Actions workflows
+        uses: devops-actions/actionlint@ec02b36684b2f574f1d219ad0a43b082e46bf3e4 # v0.1.13
