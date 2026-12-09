@@ -245,7 +245,7 @@ def main(
     log_level: str = typer.Option(
         "INFO",
         "--log-level",
-        help="Log level: DEBUG, INFO, WARNING, ERROR.",
+        help="Log level: DEBUG, INFO, WARNING, ERROR, CRITICAL.",
         case_sensitive=False,
     ),
 ) -> None:
