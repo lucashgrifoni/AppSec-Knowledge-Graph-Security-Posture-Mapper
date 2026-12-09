@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:e078b7060beeee5036339e52251d4334b3e3500af6c0dade22f10b418aaeb8f3",
+  "claims": [
+    {
+      "id": "claim_7923dcab11134d0381846494d06f19fa",
+      "statement": "The provenance model records source/path, ingestion time and parser identity with extra fields forbidden.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/domain/entities.py#L32-L64",
+          "version": "repo-lines-v1:sha256:08fe9f6489773df8ef749c772d8dc90ef56c65a1ba067353789918189752da21:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNiODBjYzk4NmE1YTI3ZTI0NGFmZTIyY2ZjZWU4ZTBlMGFiMWVjMTk0MDg3ZTNjNmM2MmE0M2NlMzhkNDgzODIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFmMjRjNmYyMmJkNzQxNmQ2M2I5ZTk0ZmFiOTcyYjQ3MjZhMDNiZGY1YzljMzE0NjAzODVjOGE2OTUzNmQ2YTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJmMmZiMTc2YmU0NDliMjY4YjIwOWZkM2Q4MjdhZjVhYzA5ZjE5NzQ3MzIzM2E3MGMwOWY3MWRlOGU4YmUzYmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a89276d69d84092a0b05071e34cebe1",
+      "statement": "IngestService rejects a missing workspace directory, loads local inputs, warns when no findings source exists, loads VEX, applies optional EPSS/KEV, controls, OpenCRE and releases, derives relationships, runs nonfatal integrity validation, then sorts relationship IDs.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/application/ingest_service.py#L57-L118",
+          "version": "repo-lines-v1:sha256:c24d8ad802f090fc23b3b6ca96af5244f2d5612fdf3856d79699cb25dec003de:eyJzZWxlY3RlZExpbmVDb3VudCI6NjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkZjMxYzg0MjYxZjk5YWEzMTk0YWE4MWM2ODYwMGQ4M2NjMzRhOWFjNjUwMDVhNzMyMTNjMTZkMzBjNjI4YWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3N2UwMWRkMGEzNmRiYWMwY2RlODhlNjZkM2Y0ZGIyNDQxMDg1ZmFkZGEwMzU1ZjczOTcwZmZjNWI5YWNkZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjNjA5YjZlNzdhNmE1YjViYzNlOWFjNTY4MjE3MGM3YmEwNDRmMWNmNTc4NTU4NTQxMDYyOWNjZTM2ODZmOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZkMzY0YTk5OWU3YWQyOTNlNTk4ZGYxMDI1OGI0NjM4ZGY3MGQyMTc4YWIwN2I1YjQ4OWZlZjU1NzFkNGQyNTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8b321608bd484c658b91454b66ed6fff",
+      "statement": "GraphService builds the graph, exports JSON with optional bundle/workspace metadata, and loads graph JSON through a reader that raises ParseError for invalid JSON or a non-object document.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/application/graph_service.py#L23-L95",
+          "version": "repo-lines-v1:sha256:3909425264ce645f38f9f76ab2f1ab8c7fcb1925d256a9d52bf7fe665d655471:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmNDE4YTQ2NTZhZGNmNzhhZTAwMjg0NWIzMjNlNmRkNDg0M2ZjMTFkOTJjZDNlOWRiNDIyZjIzNTM4ZjZlZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjYzYxOWM4YTM3NWE0M2Q2NmQzYzUyNGYyYWFhNjdlMWNmZGVjMzU2ZmFiYWUyZTFjZWRlMzA3YTZiODRhNjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQxNjJiOWE0MjI0M2Q2OTc5ZTU0MDczZTc5N2ZjMjg5YjNhMzhjMDg3MDYwMjY1NTc5NGIwODBiMzEyZjc4NGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJkZTk4NWM3OTE3Y2ExMTIwOTc3MjRjNjc1ZDM0MmE5YWYzNzIzNTBlZGFhNDlmMTRkMjVmMzZlZmFhNGQ5NDkifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-12-09T13:03:12.797Z"
+  }
+}

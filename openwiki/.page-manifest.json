@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/architecture/ingestion-and-graph.md": {
+      "gitHead": "f48578690c5bdfa717293544c825b8363ec79dc5",
+      "sourceFingerprint": "sha256:67a4bb49f0b1db7f1c1ca2310cf4e93c97c3056b1f838986d1f86a4f1416201b",
+      "pageVersion": "sha256:e078b7060beeee5036339e52251d4334b3e3500af6c0dade22f10b418aaeb8f3",
+      "completedBy": "codex",
+      "completedRunId": "12243658-3cc2-439a-9b46-f16a5d066083"
+    },
+    "/openwiki/concepts/posture-scoring.md": {
+      "pageVersion": "sha256:0015b81b63175df2759c0b95594585a7a647eb97d228a8d526f58e1bc186d5a7",
+      "completedBy": "codex",
+      "completedRunId": "28b8f4cd-eb8d-428b-80c9-e637cbf5acda",
+      "gitHead": "4ba16c8d951b8a5a61e8415be784d373e98b12de",
+      "sourceFingerprint": "sha256:7810589945e317e42594a8aac10ee6311e9ed5f7597a21f16b9a363daf74a12e"
+    },
+    "/openwiki/quickstart.md": {
+      "gitHead": "f48578690c5bdfa717293544c825b8363ec79dc5",
+      "sourceFingerprint": "sha256:67a4bb49f0b1db7f1c1ca2310cf4e93c97c3056b1f838986d1f86a4f1416201b",
+      "pageVersion": "sha256:d1772f31964029a8224ce788b356a756f3d7c0e007babfe14704fc6ac2ca5d47",
+      "completedBy": "codex",
+      "completedRunId": "12243658-3cc2-439a-9b46-f16a5d066083"
+    },
+    "/openwiki/workflows/queries-and-gates.md": {
+      "pageVersion": "sha256:b2b29751e69e4935f60a9d9e13926fb3b7c6e97ab1068d89337d913ca2162cb4",
+      "completedBy": "codex",
+      "completedRunId": "28b8f4cd-eb8d-428b-80c9-e637cbf5acda",
+      "gitHead": "4ba16c8d951b8a5a61e8415be784d373e98b12de",
+      "sourceFingerprint": "sha256:7810589945e317e42594a8aac10ee6311e9ed5f7597a21f16b9a363daf74a12e"
+    }
+  }
+}

@@ -7,6 +7,7 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 ### Added
 - Security CI/CD workflow from the project's standard template: Semgrep, Trivy (vulnerabilities, misconfigurations, secrets), KICS, Gitleaks, Dependency Review, actionlint and a source SBOM, with every action pinned to a commit SHA. Snyk runs only when enabled with a repository variable and token.
 - OpenSSF Scorecard workflow.
+- OpenWiki repository guide with source references, local setup instructions, and documented boundaries for ingestion, queries, and posture scoring.
 
 ## [0.5.0] - 2026-12-09
 

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:b2b29751e69e4935f60a9d9e13926fb3b7c6e97ab1068d89337d913ca2162cb4",
+  "claims": [
+    {
+      "id": "claim_0a05de9b7da2401a8fdeda8ff197a363",
+      "statement": "The gate policy model allows four rule types and forbids extra keys.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/domain/gate_policy.py#L13-L80",
+          "version": "repo-lines-v1:sha256:d90dc79cba0e22e355d6326ab87d7b5817f061924352648c0322fb7c9c3d7a9f:eyJzZWxlY3RlZExpbmVDb3VudCI6NjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUzMmI2ZjYwNzIwOTIyYmQ3ZjhjNDYwNTgzZGI3OWFjMDE2MDI5MzYwY2NkODEzNDE5MGE3ZTdlZDM3YmY5M2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYzNDljYzkxNDFlMjllZWJjMWQwNWMyNDlmYTAzODg2ZGVmYzk3Y2ZlY2UwNzJlZjBjMGZjY2VkODgyZTUwNTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI1Y2Q4M2IwNzk0OWI1YmIxODE0ODA2NTU1YmZjNWExNDNhMWRiZmE4MDYwMTkzODFiMzllNzQxMTU0ZWJkZDkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8698ca54b4914bd9a6e621b9f1a5e8e3",
+      "statement": "Gate evaluation raises GateNotEvaluatedError for an empty graph or a rule-less policy unless allow_empty is set, dispatches the four rule types and passes only when every rule passes.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/application/gate_service.py#L266-L341",
+          "version": "repo-lines-v1:sha256:9618353bb77d9a2af22318c64d6288317f5ca7cfe73d0b9e95b6873f60323793:eyJzZWxlY3RlZExpbmVDb3VudCI6NzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5MzNmZDc3YzkyNjk1NWQ4ZTQ0ZGJiN2EwZDk4Yjc0YzI2NzAyNDVmMWJjYTc3YmY0ZGIzMTgwMmNmMTlkZmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzNTg5ZWFlOWNkYjRkZjNlYWE0ZDZjOGMwMDhkZTkyNjc3NTlkZjAyYTczY2ViYTE3YzhkYjNlZTExNzkwYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM3Njc4ZmUyNTAxYzI0NjVmYzIyYzlkMGM5N2FlNDQ4ODVjNDhhY2YwZjFjYmFkOTk1N2ZmODFhNGEzMzNjYTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_04f7599082ae4e18b259090439636638",
+      "statement": "max_severity counts findings strictly above the cap in the requested status (open also takes accepted_risk) and leaves findings under an active exception out of the count.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/application/gate_service.py#L423-L478",
+          "version": "repo-lines-v1:sha256:d11a0219be4dd0b8c67433992b88044426c4b646723614df2746c1ba2731ff22:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2MDNkNGVjZDY4OWUzYThhNTMzOTk5MmJhMWNlOGFjM2M4MzU1YjZlYjdkMGM3NGZjMDBhNzNlODU3MjgzNDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNiYzg4ZDQ5ODE5ODIzMDZlZTVjMzk3ZDdiOGZjZmM4ZGQzZDM1NWU1ZGI0ZGM5MDRiZDZlMDY3MjYyNjA4MjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVmYjJhMWE3NmNlMjYxMWM2Y2E5MmUxYmEyMTE0ODE5Y2ZhNGRkZGQzMjYzMzdhZDYwYmIyNmQxYTY4ZDNmZWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_316aec2471a84b65a22da1a6ac93adc4",
+      "statement": "The CLI maps GATE_ERROR to exit 2, GATE_NOT_EVALUATED to exit 3, and exits 1 when the gate result did not pass.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/presentation/cli.py#L76-L81",
+          "version": "repo-lines-v1:sha256:cfeb5f47cc56e3f7a565c1af4285738d35f9c9a6bf6db3fd98b03a2cc4a16652:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGZhNzRmY2NlZGFhNWNlNThmOWY4NjM3MWM3Nzk1MjFlODJiMDQ4ZDZmYjk5NjQwYmM0YmExYjU4OTM3ZGNjOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGRmMmI3OGUyYTZiYzUwM2M3MzhiNTVlNTIwZTdlMWU1ODU0MjJlM2ZhMWIxYjRmNzg0MGI5MjdhZmU2YWU5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmU4MmEwY2IwZmQ1NjdkNTZhMjI3M2EzZmEzNDM2ZWYxYmE4ODcxNzNhM2U3YjE5MGY4M2E0MjdlZjEwOTI5MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDdiNDc0ZWZjZTQ1ODdmMDkyYzNhOGJiMDEzMTE0NDcyMzEzZTA0NmNmMjYwMjI1MDdkYTJhYzg0ODhmNzNlZiJ9"
+        },
+        {
+          "resource": "repo://src/appsec_kg/presentation/cli.py#L989-L990",
+          "version": "repo-lines-v1:sha256:5aa7a89017b0867cf52e52c8f3cf774542c21bc97726a6759dc89c7645f8a02b:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjQ2OWMyY2MzNTliOTZjNmFkZDc1MTFjZGE0ZDIyZDk3Mzc4MGRmOGVmNzJiN2JlYTNiNDU0MGExYmI3NTIwMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFiNDk1MWYyMDFkNTQwNTNhNDU5ZmUyMDFiMmZiNDM1ZTFiYzRjMmY5NjlkMThiZjBlYzNjODlmYjk5MDAyNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzc0Njg5OTQ5NmY0ZGFlNDQ1YzhhNTc3YmQ2ZjRlODBjMTg3YTg3M2E5NWFiODM4MTAzMGMxYmE4MzNmNjYwMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWRlNTFjMmRmNGMzOTRiNDhiZGQ3NTRiZjI0ZTFjNTNhY2M2YmY2OTM2YThiYzQ1YTVkNmFhNDgzMWFjMWEzOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d6b3733cd7df4a868ec3517c2aaef326",
+      "statement": "QueryService looks up a built-in definition before plugin definitions and raises UnknownQueryError, listing the valid names, when no query matches.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/application/query_service.py#L85-L106",
+          "version": "repo-lines-v1:sha256:c16abee8b402683decefaa8fa2cebc32b588dfc9ea70ef9812645ccdc3c23147:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyNGYzNmJiM2ExYjE3YzM1NmM1NWNiNjBkMzcwNzcxOWM0ZjViNGEwODBjM2U5NDMxNTI4NDhmZWZkODFiMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhN2IzYzBmMDc2NDU3YThiMzZiZmZmODVlYTU5YjA5NzNkMmIzNjgxYmRhYWUwMDljZTE0Y2Q5ZGFlODEwN2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3N2I4YzU4OWYyMmUxNjkwMDZlNTAzNTE5ZjRjODc5ZTRiODM5NzA3MDA0MzA4OTk5MTAzOGZjMzgwMzQwMzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.2",
+    "at": "2026-12-09T13:13:49.390Z"
+  }
+}
