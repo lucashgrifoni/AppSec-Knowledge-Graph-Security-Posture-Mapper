@@ -43,4 +43,6 @@ We follow a 90-day coordinated disclosure window. We will credit reporters in th
 - CodeQL (`security-and-quality` queries) runs on every push and pull request to `main` and weekly, from `.github/workflows/codeql.yml`. Its results upload to GitHub code scanning, which must be enabled for the repository.
 - `pip-audit` fails the build on a known vulnerability in the installed dependencies (`.github/workflows/ci.yml`).
 - The CLI smoke flow runs `appsec-kg` end to end against `examples/demo-workspace`, including the gate and diff exit codes. It does not scan this repository's own code.
+- `.github/workflows/security-ci-cd.yml` runs on every push and pull request to `main`, weekly and on demand: Semgrep, Trivy (dependency vulnerabilities, misconfigurations and secrets), KICS, Gitleaks over the git history, Dependency Review on pull requests, actionlint, and a CycloneDX SBOM of the source tree. Results upload to code scanning. Snyk Code and Snyk Open Source run only when the repository variable `SNYK_ENABLED` is `true` and a `SNYK_TOKEN` secret exists.
+- OpenSSF Scorecard runs weekly, on pushes to `main` and on branch protection changes (`.github/workflows/scorecard.yml`), and publishes its results.
 - Each published release gets a CycloneDX SBOM of the package and its runtime dependencies (`.github/workflows/release-sbom.yml`).
