@@ -1,5 +1,19 @@
-# Semgrep pins mcp==1.29.0, which has GHSA-qx49-fqc8-xw99 and four medium
-# advisories fixed in 1.30.0. The sast-semgrep job never runs the MCP client or
-# server, but the lock still takes the fixed release. Drop this when semgrep
-# raises its own pin.
+# Semgrep pins dependencies that have published advisories. The sast-semgrep job
+# runs `semgrep scan --metrics=off` only, but the lock still takes fixed releases.
+# Drop each override once semgrep raises its own pin.
+#
+# mcp==1.29.0: GHSA-qx49-fqc8-xw99 (high) and four medium advisories; fixed in 1.30.0.
 mcp==1.30.0
+# opentelemetry-api~=1.37.0: GHSA-xcq7-p3pf-p88h and GHSA-mf5v-w3w3-f6cg (medium);
+# fixed in 1.45.2. The OpenTelemetry packages move together, so the whole family
+# is raised to one coherent release.
+opentelemetry-api==1.45.3
+opentelemetry-sdk==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3
+opentelemetry-exporter-otlp-proto-common==1.45.3
+opentelemetry-proto==1.45.3
+opentelemetry-instrumentation==0.66b3
+opentelemetry-instrumentation-requests==0.66b3
+opentelemetry-instrumentation-threading==0.66b3
+opentelemetry-semantic-conventions==0.66b3
+opentelemetry-util-http==0.66b3
