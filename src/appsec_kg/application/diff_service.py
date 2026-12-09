@@ -13,10 +13,9 @@ from typing import Any, Literal
 
 from appsec_kg.application.graph_service import GraphService
 from appsec_kg.application.scoring_service import (
-    _EPSS_HIGH_THRESHOLD,
-    _EPSS_MEDIUM_THRESHOLD,
     ScoringService,
 )
+from appsec_kg.domain.config import EpssThresholds
 from appsec_kg.domain.entities import Finding, Vulnerability
 from appsec_kg.domain.enums import SEVERITY_ORDER, EntityKind, FindingStatus, Severity
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
@@ -158,11 +157,11 @@ def _entity_to_dict(entity: Any) -> dict[str, Any]:
     return payload
 
 
-def _epss_band(score: float | None) -> int:
+def _epss_band(score: float | None, thresholds: EpssThresholds) -> int:
     """0 below the scoring's EPSS thresholds (or no EPSS data), 1 medium, 2 high."""
-    if score is None or score < _EPSS_MEDIUM_THRESHOLD:
+    if score is None or score < thresholds.medium:
         return 0
-    return 2 if score >= _EPSS_HIGH_THRESHOLD else 1
+    return 2 if score >= thresholds.high else 1
 
 
 def _format_epss(score: float | None) -> str:
@@ -279,10 +278,11 @@ class DiffService:
         if isinstance(before, Vulnerability) and isinstance(after, Vulnerability):
             if after.kev_listed and not before.kev_listed:
                 found.append(("critical_regression", "newly KEV-listed"))
-            band_before = _epss_band(before.epss_score)
-            band_after = _epss_band(after.epss_score)
+            thresholds = self._scoring.config.epss_thresholds
+            band_before = _epss_band(before.epss_score, thresholds)
+            band_after = _epss_band(after.epss_score, thresholds)
             if band_after > band_before:
-                threshold = _EPSS_HIGH_THRESHOLD if band_after == 2 else _EPSS_MEDIUM_THRESHOLD
+                threshold = thresholds.high if band_after == 2 else thresholds.medium
                 found.append(
                     (
                         "regression",

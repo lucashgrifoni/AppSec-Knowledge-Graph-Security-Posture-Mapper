@@ -39,6 +39,7 @@ from appsec_kg.application.scoring_service import (
     group_scores,
 )
 from appsec_kg.application.workspace import WorkspaceLayout
+from appsec_kg.domain.config import ScoringConfig, load_config
 from appsec_kg.domain.scoring import ApplicationScore, GroupedScore
 from appsec_kg.errors import AppSecKgError, ExportError, WorkspaceError
 from appsec_kg.infrastructure.exporters.badge_exporter import render_posture_badge
@@ -83,7 +84,37 @@ _EXIT_CODE_BY_ERROR_CODE: dict[str, int] = {
     "VALIDATION_ERROR": 1,
     "ENTITY_NOT_FOUND": 2,
     "INVALID_OUTPUT_PATH": 2,
+    "CONFIG_ERROR": 2,
 }
+
+
+# Set by the root callback from `--config`; loaded on first use inside a command, so a
+# bad file is reported through the command's error handler as CONFIG_ERROR (exit 2).
+_scoring_config_path: Path | None = None
+_scoring_config: ScoringConfig | None = None
+
+
+def _set_scoring_config(path: Path | None) -> None:
+    global _scoring_config_path, _scoring_config
+    _scoring_config_path = path
+    _scoring_config = None
+
+
+def _scoring() -> ScoringService:
+    """A ScoringService built from `--config`, or from the built-in model without it."""
+    global _scoring_config
+    if _scoring_config_path is None:
+        return ScoringService()
+    if _scoring_config is None:
+        if not _scoring_config_path.is_file():
+            raise AppSecKgError(
+                f"config file not found: {_scoring_config_path}",
+                code="CONFIG_ERROR",
+                hint="Pass an existing appsec-kg.config.yaml, or drop --config to use "
+                "the built-in scoring model.",
+            )
+        _scoring_config = load_config(_scoring_config_path).scoring
+    return ScoringService(config=_scoring_config)
 
 
 def _emit(payload: str) -> None:
@@ -248,6 +279,12 @@ def main(
         help="Log level: DEBUG, INFO, WARNING, ERROR, CRITICAL.",
         case_sensitive=False,
     ),
+    config: Path | None = typer.Option(
+        None,
+        "--config",
+        help="appsec-kg.config.yaml with scoring weights, caps, bonuses, EPSS thresholds "
+        "and required control families. Without it the built-in scoring model applies.",
+    ),
 ) -> None:
     """AppSec Knowledge Graph / Security Posture Mapper."""
     fmt = log_format.lower()
@@ -267,6 +304,7 @@ def main(
     configure_logging(level=level, format=fmt)
     clear_context()
     bind_run_context()
+    _set_scoring_config(config)
 
 
 @app.command("version")
@@ -583,7 +621,7 @@ def score_cmd(
             code="GRAPH_NOT_FOUND",
             hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
         ) from exc
-    scores = ScoringService().score_applications(graph)
+    scores = _scoring().score_applications(graph)
     fmt_norm = fmt.lower()
 
     # `--format table` renders straight to the console and has no payload to write, so
@@ -773,7 +811,9 @@ def report_cmd(
             hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
         ) from exc
     body = (
-        render_html_report(graph) if fmt_norm == "html" else ReportService().render_markdown(graph)
+        render_html_report(graph, scoring=_scoring())
+        if fmt_norm == "html"
+        else ReportService(scoring_service=_scoring()).render_markdown(graph)
     )
     _write_payload(out, body, sources=(graph_path,))
     _status(f"[green]report written[/green] {out.resolve()}")
@@ -820,7 +860,7 @@ def export_cmd(
                     hint="Pass a directory, e.g. --out ./reports/csv.",
                 )
             out_dir.mkdir(parents=True, exist_ok=True)
-            written = export_csv_bundle(graph, out_dir)
+            written = export_csv_bundle(graph, out_dir, scoring=_scoring())
         except OSError as exc:
             raise _write_error(out_dir, exc) from exc
         _status(f"[green]wrote {len(written)} CSV files[/green] under {out_dir}")
@@ -866,7 +906,7 @@ def diff_cmd(
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
     try:
-        result = DiffService().diff(base, head)
+        result = DiffService(scoring=_scoring()).diff(base, head)
     except FileNotFoundError as exc:
         raise WorkspaceError(
             str(exc),
@@ -942,7 +982,7 @@ def gate_cmd(
         ) from exc
 
     gate_policy = load_policy(policy)
-    result = GateService().evaluate(
+    result = GateService(scoring_service=_scoring()).evaluate(
         graph,
         gate_policy,
         allow_empty=allow_empty,
@@ -1018,7 +1058,7 @@ def explain_cmd(
             hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
         ) from exc
 
-    result = ExplainService().explain(graph, entity_id)
+    result = ExplainService(scoring=_scoring()).explain(graph, entity_id)
 
     fmt_norm = fmt.lower()
     if fmt_norm == "markdown":
@@ -1051,7 +1091,7 @@ def badge_cmd(
             code="GRAPH_NOT_FOUND",
             hint="Run `appsec-kg ingest <workspace>` first.",
         ) from exc
-    svg = render_posture_badge(graph, label=label)
+    svg = render_posture_badge(graph, label=label, scoring=_scoring())
     _write_payload(out, svg, sources=(graph_path,))
     _status(f"[green]badge written[/green] {out.resolve()}")
 

@@ -81,7 +81,7 @@ Scoped and prioritised; no committed dates. Items are picked up one release at a
 
 ### Prioritisation
 
-- [ ] Wire `appsec-kg.config.yaml` into the scorer (the schema is validated today, but the weights are still built in). Default configuration must keep every golden output byte-identical.
+- [x] Wire `appsec-kg.config.yaml` into the scorer through the global `--config` option; the default configuration keeps every golden output byte-identical (unreleased, on a branch).
 - [ ] **P1-03** SSVC decisions from facts already in the graph: the CISA BOD 26-04 remediation-deadline table and the CISA "Track / Track* / Attend / Act" levels, with exploitation, automatable and technical-impact inputs ingested offline from the CISA Vulnrichment ADP data.
 - [ ] SBOM quality check against the CISA *2026 Minimum Elements for a Software Bill of Materials* (v2.1): present, declared unknown, or missing, per document and per component.
 - [ ] **P2-05** *(remainder)* `score --by business_unit` and a `team` dimension.

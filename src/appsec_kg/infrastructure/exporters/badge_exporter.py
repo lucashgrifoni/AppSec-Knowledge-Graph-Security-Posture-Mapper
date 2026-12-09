@@ -22,15 +22,19 @@ _GRADE_COLOR: dict[str, str] = {
 }
 
 
-def _compute_overall_grade(graph: SecurityGraph) -> tuple[str, int]:
-    scores = ScoringService().score_applications(graph)
+def _compute_overall_grade(
+    graph: SecurityGraph, scoring: ScoringService | None = None
+) -> tuple[str, int]:
+    scores = (scoring or ScoringService()).score_applications(graph)
     if not scores:
         return "-", 0
     worst = min(scores, key=lambda s: s.score())
     return worst.grade(), worst.score()
 
 
-def render_posture_badge(graph: SecurityGraph, *, label: str = "posture") -> str:
+def render_posture_badge(
+    graph: SecurityGraph, *, label: str = "posture", scoring: ScoringService | None = None
+) -> str:
     """Return the SVG document for an embeddable posture badge.
 
     The grade reported is the worst grade across all applications; this is
@@ -41,7 +45,7 @@ def render_posture_badge(graph: SecurityGraph, *, label: str = "posture") -> str
     grade nobody computed. That is a display, not a verdict: failing a pipeline
     on such a graph is the gate's job (exit 3).
     """
-    grade, score = _compute_overall_grade(graph)
+    grade, score = _compute_overall_grade(graph, scoring)
     color = _GRADE_COLOR.get(grade, _GRADE_COLOR["-"])
     value_text = f"{grade} ({score})" if grade != "-" else "n/a"
 
