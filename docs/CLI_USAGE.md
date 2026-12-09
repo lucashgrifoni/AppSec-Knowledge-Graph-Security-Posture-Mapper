@@ -14,7 +14,7 @@ These apply to every subcommand and live on the root callback:
 | --- | --- | --- |
 | `--version` | - | Print the installed version and exit. |
 | `--log-format` | `auto` | `auto` (console on TTY, JSON when piped), `console`, or `json`. |
-| `--log-level` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. |
+| `--log-level` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
 
 Logs are emitted to `stderr` via `structlog`; the CLI's primary output stays on `stdout` so CI pipelines can pipe one without the other.
 
@@ -26,7 +26,7 @@ Print the installed version.
 
 ```bash
 appsec-kg version
-# appsec-kg 0.4.0
+# appsec-kg 0.5.0
 ```
 
 ### `init <workspace>`
@@ -103,7 +103,7 @@ Independently of `sources.yaml`, a vulnerability reported by Trivy, Grype or Dep
 
 ### `list-queries`
 
-Print the catalog of available queries (22 in 0.3.0).
+Print the catalog of available queries (22 built in, plus any registered by plugins).
 
 ```bash
 appsec-kg list-queries
@@ -134,7 +134,7 @@ appsec-kg score ./build/graph.json --format json
 
 In `--format json`, each score also lists `plugins_applied`, the third-party scoring rules that ran on it (`[]` without plugins; see [`docs/SCORING_MODEL.md`](SCORING_MODEL.md#plugin-rules)).
 
-`--by` accepts `application` (default), `owner`, `environment`, `exposure` or `criticality`. The grouped views aggregate per-application scores into one row per group, showing app count, the **worst grade**, and the average / min / max score (sorted worst-first). An app with several environments contributes to each; apps with no owner/environment fall into an explicit `(unassigned)` bucket.
+`--by` accepts `application` (default), `owner`, `environment`, `exposure` or `criticality`. The grouped views aggregate per-application scores into one row per group, showing app count, the **worst grade**, and the average / min / max score (sorted worst-first). An app with several environments contributes to each; apps with no owner/environment fall into an explicit `(unassigned)` bucket. An `owner_id` that resolves to no `Owner` is grouped as `(unresolved: <id>)` rather than inventing a team. In `--format json`, each group also carries `group_key`, a stable id to join on (the display `group` can repeat or change on rename).
 
 ```bash
 appsec-kg score ./build/graph.json --by exposure --format markdown
@@ -277,6 +277,96 @@ Embed in any README with:
 ```
 
 `--label` is free text; it is escaped, so `R&D` or `<team>` print as written. A graph with no application to grade (an empty graph, or one ingested without `catalog/applications.yaml`) gives a gray `n/a` badge and exit 0: the badge never shows a grade that was not computed, and it is not a verdict. To fail a pipeline on such a graph, use `gate`, which exits 3.
+
+## Flag reference
+
+Generated from the CLI itself (`appsec-kg <command> --help` shows the same). `-o`, `-f` and `-p` are short forms of `--out`, `--format` and `--policy`.
+
+#### `badge <graph_path>`
+
+| Flag | Default | Help |
+| --- | --- | --- |
+| `--out`, `-o` | `badge.svg` | Path for the rendered SVG. |
+| `--label` | `posture` | Left-hand label printed on the badge. |
+
+#### `diff <base> <head>`
+
+| Flag | Default | Help |
+| --- | --- | --- |
+| `--format`, `-f` | `table` | Output format: table, json, markdown. |
+| `--out`, `-o` | - | Write output to a file instead of stdout. |
+| `--fail-on` | `regressions` | Exit non-zero policy: never \| regressions \| any-change. |
+
+#### `explain <graph_path> <entity_id>`
+
+| Flag | Default | Help |
+| --- | --- | --- |
+| `--format`, `-f` | `markdown` | Output format: markdown or json. |
+| `--out`, `-o` | - | Write output to a file instead of stdout. |
+
+#### `export <graph_path>`
+
+| Flag | Default | Help |
+| --- | --- | --- |
+| `--format`, `-f` | `csv` | Output format: csv or json. |
+| `--out`, `-o` | - | Destination directory for CSVs [default: reports/csv], or file path for JSON [default: reports/graph.json]. |
+
+#### `gate <graph_path>`
+
+| Flag | Default | Help |
+| --- | --- | --- |
+| `--policy`, `-p` | `gate.yaml` | Path to the gate policy YAML. |
+| `--format`, `-f` | `table` | Output format: table, json, markdown. |
+| `--out`, `-o` | - | Write output to a file instead of stdout. |
+| `--sarif-out` | - | Optional path to also write a SARIF 2.1.0 file (one result per violation). |
+| `--allow-empty-graph` | off | Report PASS even when the graph has no entities, the policy has no rules, a min_score / policy_coverage_min rule finds no application to measure, or a max_severity rule runs on a graph ingested with no findings file. Off by default: an unevaluated gate fails closed. |
+
+#### `ingest <workspace>`
+
+| Flag | Default | Help |
+| --- | --- | --- |
+| `--out`, `-o` | `build/graph.json` | Path for the generated graph.json file. |
+| `--epss-feed` | - | Optional EPSS v4 snapshot (FIRST.org CSV or JSON) to enrich vulnerabilities with exploit probability. |
+| `--kev-feed` | - | Optional CISA KEV catalog JSON to flag known-exploited vulnerabilities. |
+| `--opencre-cache` | - | Optional offline OpenCRE snapshot to map controls to ASVS/NIST/ISO IDs. |
+
+#### `init <workspace>`
+
+No options.
+
+#### `list-queries`
+
+No options.
+
+#### `query <graph_path> <query_name>`
+
+| Flag | Default | Help |
+| --- | --- | --- |
+| `--format`, `-f` | `table` | Output format: table, json, markdown, csv. |
+| `--out`, `-o` | - | Write the output to a file instead of stdout. |
+
+#### `report <graph_path>`
+
+| Flag | Default | Help |
+| --- | --- | --- |
+| `--format`, `-f` | `markdown` | Output format: markdown or html. |
+| `--out`, `-o` | - | Path for the rendered report [default: reports/security-posture-report.md, or .html with --format html]. |
+
+#### `score <graph_path>`
+
+| Flag | Default | Help |
+| --- | --- | --- |
+| `--by` | `application` | Dimension: application (default), owner, environment, exposure, criticality. |
+| `--format`, `-f` | `table` | Output format: table, json, markdown. |
+| `--out`, `-o` | - | Write the output to a file instead of stdout. |
+
+#### `validate <workspace>`
+
+No options.
+
+#### `version`
+
+No options.
 
 ## Output files
 

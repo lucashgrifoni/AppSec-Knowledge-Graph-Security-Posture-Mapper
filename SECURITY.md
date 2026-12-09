@@ -12,6 +12,7 @@ We are pre-1.0; only the latest minor release receives security fixes.
 
 Please **do not** open public GitHub issues for security vulnerabilities.
 
+- Preferred: GitHub private vulnerability reporting, from the repository's **Security** tab (**Report a vulnerability**), once it is enabled for the repository.
 - Email: lucas.henriquegrifoni@gmail.com
 - Subject: `[appsec-kg security] <short title>`
 - Include: reproduction steps, affected version, impact assessment, and any mitigations you have already tried.
@@ -37,6 +38,9 @@ Out of scope:
 
 We follow a 90-day coordinated disclosure window. We will credit reporters in the changelog unless they prefer anonymity.
 
-## Dogfooding
+## Security checks in CI
 
-`appsec-kg` runs against itself in CI - see `.github/workflows/self-scan.yml` (when present).
+- CodeQL (`security-and-quality` queries) runs on every push and pull request to `main` and weekly, from `.github/workflows/codeql.yml`. Its results upload to GitHub code scanning, which must be enabled for the repository.
+- `pip-audit` fails the build on a dependency with a known vulnerability (`.github/workflows/ci.yml`).
+- The CLI smoke flow runs `appsec-kg` end to end against `examples/demo-workspace`, including the gate and diff exit codes. It does not scan this repository's own code.
+- Each published release gets a CycloneDX SBOM of the package and its runtime dependencies (`.github/workflows/release-sbom.yml`).

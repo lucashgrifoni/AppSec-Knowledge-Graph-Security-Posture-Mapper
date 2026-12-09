@@ -6,7 +6,7 @@ Thanks for considering a contribution.
 
 ```bash
 git clone https://github.com/lucashgrifoni/AppSec-Knowledge-Graph-Security-Posture-Mapper.git
-cd appsec-knowledge-graph
+cd AppSec-Knowledge-Graph-Security-Posture-Mapper
 python -m venv .venv
 source .venv/bin/activate  # Windows: .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
@@ -15,12 +15,14 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
+Requires Python 3.12 or newer. On Windows, keep the clone or the virtualenv under a short path: see the `MAX_PATH` note in the README.
+
 ## What we accept
 
 - Bug fixes with regression tests.
 - New parsers (catalog, SBOM, scanners) that ship with sample fixtures.
 - New queries in the catalog (`src/appsec_kg/domain/query_definitions.py`).
-- New scoring rules - must include `SCR-NNN` id and tests.
+- New scoring rules - must carry an `SCR-*` id (numbered like `SCR-007` or named like `SCR-KEV` / `SCR-BONUS-VEX`) and tests.
 - Documentation improvements.
 
 ## What we ask

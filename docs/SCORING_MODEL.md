@@ -100,6 +100,15 @@ Grade mapping:
 | 45 - 59 | D |
 | 0 - 44 | F |
 
+## Known limitations
+
+These are tracked in [`ROADMAP.md`](ROADMAP.md); none is silent, but each can move a score:
+
+- **A scanner CVE can count twice.** A Trivy, Grype or Dependabot vulnerability linked through `findings/sources.yaml` is a finding (`SCR-001`/`SCR-002`). When the same vulnerability also attaches to a dependency from the SBOM, it is penalised again as a dependency vulnerability (`SCR-003`/`SCR-004`). Cross-tool de-duplication will remove the second count.
+- **Trivy dependencies rarely match the SBOM.** The Trivy parser keys dependencies as `dep:trivy:<package>@<version>`, which matches an SBOM dependency only when the package name is a purl, so most Trivy vulnerabilities attach to the finding and not to a dependency.
+- **IaC findings from Trivy.** `iac-misconfig-in-internet-facing` expects an IaC tool name; Trivy findings carry `tool = trivy`, and the Trivy parser does not read `Misconfigurations`, so the query does not see Trivy IaC results.
+- **Scanner links are per file.** `findings/sources.yaml` links a whole scanner report to one application or repository. A report covering several repositories cannot be split; split the report or use SARIF, which links per result.
+
 ## Plugin rules
 
 Third-party scoring rules registered under the `appsec_kg.scoring_rules` entry-point group run after the built-in rules, as callables `(graph, app, score) -> None` that append to `score.positive_factors` or `score.negative_factors`. `ScoringService` discovers them once, when it is created, in `(distribution, name)` order.

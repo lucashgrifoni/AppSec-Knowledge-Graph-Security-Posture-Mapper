@@ -36,7 +36,7 @@ The queries that list or count findings as risk (`critical-findings-without-cont
 | `top-blast-radius-dependencies` | high | Vulnerable dependencies ranked by how many applications they reach. |
 | `secrets-active-in-default-branch` | high | Open secret-scan findings on repositories' default branches (gitleaks, github-secret-scanning). `default_branch` is the linked repository's; a finding with no repository link reports empty `repository_id` and `default_branch`. |
 | `iac-misconfig-in-internet-facing` | high | IaC misconfiguration findings (Checkov/tfsec/Trivy IaC/kubelinter/kics) on internet-facing applications. |
-| `pipelines-without-slsa-attestation` | medium | Pipelines that produced an artifact without producing a SLSA-style attestation. |
+| `pipelines-without-slsa-attestation` | medium | Pipelines that produced an artifact without producing a SLSA-style attestation. **Needs plugin data:** no built-in parser emits `Attestation` entities or the `PIPELINE_PRODUCES_ARTIFACT` / `ATTESTATION_FOR_PIPELINE` edges, so with built-in ingest this query always returns 0 rows, and a `query_max` gate rule on it passes vacuously. |
 | `controls-without-evidence` | medium | Enforced controls with no evidence attached to any release. |
 | `coverage-by-team` | medium | Aggregated control-family coverage percentage per owner/team. |
 | `applications-with-stale-threat-model` | medium | Applications whose threat model has not been reviewed in over 365 days. |
