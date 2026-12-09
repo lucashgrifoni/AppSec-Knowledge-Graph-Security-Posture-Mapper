@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:49ce349943ee0db11959d226c377ce641af817ddf62449293f7e2eecbf9b41ac",
+  "pageVersion": "sha256:0015b81b63175df2759c0b95594585a7a647eb97d228a8d526f58e1bc186d5a7",
   "claims": [
     {
       "id": "claim_29b41fbbadc34cbe94eb5252c82ac291",
@@ -27,18 +27,18 @@
       ]
     },
     {
-      "id": "claim_3c426c3fb0df494cab7b855c96fdc970",
-      "statement": "The config module states that its schema and loader are not yet wired into the scorer, so the hardcoded defaults apply at runtime.",
+      "id": "claim_5d6cc32468db4c1ba532ed7973c4349e",
+      "statement": "The config module docstring says its schema and loader are not yet wired into the scorer, so the hardcoded scoring defaults apply at runtime.",
       "evidence": [
         {
           "resource": "repo://src/appsec_kg/domain/config.py#L1-L12",
-          "version": "repo-lines-v1:sha256:1a82bdbebc2d535845e6f621a7d250246867457b44cbe095d7fbd0128625e618:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyMzhlY2FhODZmZjI5MzMxMGMzOWY1MDUwZjE2Y2JiOTY2NGEyZWU1MmVhZWQ5YTZhZWNkYTM4NDQ3OWQwNWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3NWQ0NTg5ZTkxY2M4Y2I5NzQ4ODlkYWIwMWRlMTVkYjE1NzRjYTEwZWVjNzI5MGExMDliZjU4OGM5NGUwMWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM0MzBhMDhmOTllNzNjOTUwNjE0MWUyY2IwZGY2Y2RkOTM2NWVkZGE5ZjQwY2IwZWUwY2IzYTdjZGRhYTFhMjIifQ"
+          "version": "repo-lines-v1:sha256:033042db5b5684a0bf95be8693fdf84ff6f318a689f1b0886f558b8acb7aeea6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmYmE2NWQ0NzhkZjVlYjFiMmQ5YTY3YmY5YmM4NDYzY2FlNmQxY2JiNmI4Yzc3MTg3YTc1MGFlNzcxZWUzZTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1YjZlODcwNmI0MzA0N2YyYTZkYjY3ZjEzMjYzODU5NTYwNGU2N2YzNjk2Njg3NmNlMDE1OGYwMDUzZTZiZDEifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.7.2",
-    "at": "2026-12-09T13:03:12.797Z"
+    "at": "2026-12-09T13:13:49.390Z"
   }
 }

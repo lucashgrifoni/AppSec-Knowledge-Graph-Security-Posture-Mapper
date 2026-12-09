@@ -1,17 +1,7 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:83566933d0a3aa4d8c81b69750b0f8538a7269a42ec4ca29d2953b976cba8484",
+  "pageVersion": "sha256:b2b29751e69e4935f60a9d9e13926fb3b7c6e97ab1068d89337d913ca2162cb4",
   "claims": [
-    {
-      "id": "claim_2c4ff423c08f4118945fcc22d7d3834b",
-      "statement": "QueryService checks built-in definitions before plugins and raises UnknownQueryError listing valid names for an unresolved query.",
-      "evidence": [
-        {
-          "resource": "repo://src/appsec_kg/application/query_service.py#L85-L106",
-          "version": "repo-lines-v1:sha256:f7bf24904603f2656747bfff3e9e5f6567f347674ddf5685f8208c96c4771537:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhYzUwNzk3YTc1ODRiODhkZWRmNGMxZTQxYmVkZTA3MzdjNTMzOTUwZTI1ZTY1NmVlMWExMTYzYjcwMWM4NDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhNDIyZTNlMDg2NzU4M2EzNzkyMTE4ZjdiYWJkNTRiYmViMTgyNGQ2Y2EzM2Y4YjE4ZTFjNGI0Y2FmMmJiYWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE2M2E3MDI1ZTgyYjJjZDcxODQyODRlZDNhYmYwMjA3YjQxODI3ODgxMzI4ZWVjYzM2ZWYzNTk5MDM5Yzk0NmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
-        }
-      ]
-    },
     {
       "id": "claim_0a05de9b7da2401a8fdeda8ff197a363",
       "statement": "The gate policy model allows four rule types and forbids extra keys.",
@@ -55,10 +45,20 @@
           "version": "repo-lines-v1:sha256:5aa7a89017b0867cf52e52c8f3cf774542c21bc97726a6759dc89c7645f8a02b:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjQ2OWMyY2MzNTliOTZjNmFkZDc1MTFjZGE0ZDIyZDk3Mzc4MGRmOGVmNzJiN2JlYTNiNDU0MGExYmI3NTIwMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFiNDk1MWYyMDFkNTQwNTNhNDU5ZmUyMDFiMmZiNDM1ZTFiYzRjMmY5NjlkMThiZjBlYzNjODlmYjk5MDAyNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzc0Njg5OTQ5NmY0ZGFlNDQ1YzhhNTc3YmQ2ZjRlODBjMTg3YTg3M2E5NWFiODM4MTAzMGMxYmE4MzNmNjYwMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWRlNTFjMmRmNGMzOTRiNDhiZGQ3NTRiZjI0ZTFjNTNhY2M2YmY2OTM2YThiYzQ1YTVkNmFhNDgzMWFjMWEzOSJ9"
         }
       ]
+    },
+    {
+      "id": "claim_d6b3733cd7df4a868ec3517c2aaef326",
+      "statement": "QueryService looks up a built-in definition before plugin definitions and raises UnknownQueryError, listing the valid names, when no query matches.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/application/query_service.py#L85-L106",
+          "version": "repo-lines-v1:sha256:c16abee8b402683decefaa8fa2cebc32b588dfc9ea70ef9812645ccdc3c23147:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyNGYzNmJiM2ExYjE3YzM1NmM1NWNiNjBkMzcwNzcxOWM0ZjViNGEwODBjM2U5NDMxNTI4NDhmZWZkODFiMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhN2IzYzBmMDc2NDU3YThiMzZiZmZmODVlYTU5YjA5NzNkMmIzNjgxYmRhYWUwMDljZTE0Y2Q5ZGFlODEwN2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3N2I4YzU4OWYyMmUxNjkwMDZlNTAzNTE5ZjRjODc5ZTRiODM5NzA3MDA0MzA4OTk5MTAzOGZjMzgwMzQwMzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.7.2",
-    "at": "2026-12-09T13:03:12.797Z"
+    "at": "2026-12-09T13:13:49.390Z"
   }
 }

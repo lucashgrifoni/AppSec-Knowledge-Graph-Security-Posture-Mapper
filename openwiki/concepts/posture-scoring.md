@@ -13,7 +13,7 @@ sources:
 generated: { by: "codex", at: "2026-12-09T13:03:12.797Z" }
 verified:
   - by: openwiki/0.7.2
-    at: 2026-12-09T13:03:12.797Z
+    at: 2026-12-09T13:13:49.390Z
 ---
 
 # Posture score and explanation
