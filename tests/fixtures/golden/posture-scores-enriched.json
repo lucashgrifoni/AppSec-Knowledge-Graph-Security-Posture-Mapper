@@ -1,0 +1,323 @@
+[
+  {
+    "application_id": "app:payments-api",
+    "application_name": "Payments API",
+    "base": 100,
+    "bonus_cap": 15,
+    "criticality": "high",
+    "exposure": "internet_facing",
+    "grade": "F",
+    "negative": -135,
+    "negative_factors": [
+      {
+        "description": "Open critical finding without active exception: Hardcoded secret detected",
+        "evidence": {
+          "parser": "sarif_parser",
+          "source": "sarif",
+          "source_path": "findings/code-scanning.sarif"
+        },
+        "impact": -20,
+        "related_entity_id": "finding:93076d4bf74bbcf8",
+        "rule_id": "SCR-001"
+      },
+      {
+        "description": "Critical dependency log4j-compat@2.14.1 affected by vuln:CVE-2021-44999 on internet-facing app.",
+        "evidence": {
+          "parser": "cyclonedx_parser",
+          "source": "cyclonedx",
+          "source_path": "sbom/payments-api.cyclonedx.json"
+        },
+        "impact": -15,
+        "related_entity_id": "dep:pkg:maven/org.example.log/log4j-compat@2.14.1",
+        "rule_id": "SCR-003"
+      },
+      {
+        "description": "Critical dependency lodash-compat@4.17.15 affected by vuln:CVE-2022-98765 on internet-facing app.",
+        "evidence": {
+          "parser": "cyclonedx_parser",
+          "source": "cyclonedx",
+          "source_path": "sbom/payments-api.cyclonedx.json"
+        },
+        "impact": -15,
+        "related_entity_id": "dep:pkg:pypi/lodash-compat@4.17.15",
+        "rule_id": "SCR-003"
+      },
+      {
+        "description": "High-severity vulnerability in sqlalchemy@2.0.23 (vuln:GHSA-mph7-4cmf-6xqc).",
+        "evidence": {
+          "parser": "osv_parser",
+          "source": "osv",
+          "source_path": "findings/osv/osv-payments-api.json"
+        },
+        "impact": -5,
+        "related_entity_id": "dep:pkg:pypi/sqlalchemy@2.0.23",
+        "rule_id": "SCR-004"
+      },
+      {
+        "description": "Imminent exploit probability on log4j-compat@2.14.1 via CVE-2021-44999 (EPSS=0.92, percentile=99%).",
+        "evidence": {
+          "epss_percentile": "0.9941",
+          "epss_score": "0.9211",
+          "parser": "cyclonedx_parser",
+          "source": "cyclonedx",
+          "source_path": "sbom/payments-api.cyclonedx.json"
+        },
+        "impact": -15,
+        "related_entity_id": "vuln:CVE-2021-44999",
+        "rule_id": "SCR-EPSS"
+      },
+      {
+        "description": "Elevated exploit probability on lodash-compat@4.17.15 via CVE-2022-98765 (EPSS=0.45, percentile=85%).",
+        "evidence": {
+          "epss_percentile": "0.85",
+          "epss_score": "0.45",
+          "parser": "cyclonedx_parser",
+          "source": "cyclonedx",
+          "source_path": "sbom/payments-api.cyclonedx.json"
+        },
+        "impact": -5,
+        "related_entity_id": "vuln:CVE-2022-98765",
+        "rule_id": "SCR-EPSS"
+      },
+      {
+        "description": "Imminent exploit probability on sqlalchemy@2.0.23 via CVE-2024-3094 (EPSS=0.85, percentile=99%).",
+        "evidence": {
+          "epss_percentile": "0.987",
+          "epss_score": "0.8512",
+          "parser": "osv_parser",
+          "source": "osv",
+          "source_path": "findings/osv/osv-payments-api.json"
+        },
+        "impact": -10,
+        "related_entity_id": "vuln:GHSA-mph7-4cmf-6xqc",
+        "rule_id": "SCR-EPSS"
+      },
+      {
+        "description": "CISA KEV-listed CVE CVE-2021-44999 reachable from Payments API via log4j-compat@2.14.1.",
+        "evidence": {
+          "kev_added_at": "2024-09-01T00:00:00+00:00",
+          "parser": "cyclonedx_parser",
+          "ransomware_use": "True",
+          "source": "cyclonedx",
+          "source_path": "sbom/payments-api.cyclonedx.json"
+        },
+        "impact": -25,
+        "related_entity_id": "vuln:CVE-2021-44999",
+        "rule_id": "SCR-KEV"
+      },
+      {
+        "description": "CISA KEV-listed CVE CVE-2022-98765 reachable from Payments API via lodash-compat@4.17.15.",
+        "evidence": {
+          "kev_added_at": "2025-02-12T00:00:00+00:00",
+          "parser": "cyclonedx_parser",
+          "ransomware_use": "False",
+          "source": "cyclonedx",
+          "source_path": "sbom/payments-api.cyclonedx.json"
+        },
+        "impact": -25,
+        "related_entity_id": "vuln:CVE-2022-98765",
+        "rule_id": "SCR-KEV"
+      }
+    ],
+    "plugins_applied": [],
+    "positive_applied": 13,
+    "positive_factors": [
+      {
+        "description": "At least one pipeline produces an SBOM.",
+        "evidence": {},
+        "impact": 3,
+        "related_entity_id": "app:payments-api",
+        "rule_id": "SCR-BONUS-SBOM"
+      },
+      {
+        "description": "Application has a threat model attached.",
+        "evidence": {},
+        "impact": 5,
+        "related_entity_id": "app:payments-api",
+        "rule_id": "SCR-BONUS-TM"
+      },
+      {
+        "description": "All required control families are covered.",
+        "evidence": {},
+        "impact": 5,
+        "related_entity_id": "app:payments-api",
+        "rule_id": "SCR-BONUS-COVERAGE"
+      }
+    ],
+    "positive_raw": 13,
+    "score": 0
+  },
+  {
+    "application_id": "app:marketing-site",
+    "application_name": "Marketing Site",
+    "base": 100,
+    "bonus_cap": 15,
+    "criticality": "medium",
+    "exposure": "internet_facing",
+    "grade": "D",
+    "negative": -60,
+    "negative_factors": [
+      {
+        "description": "Critical dependency lodash-compat@4.17.15 affected by vuln:CVE-2022-98765 on internet-facing app.",
+        "evidence": {
+          "parser": "cyclonedx_parser",
+          "source": "cyclonedx",
+          "source_path": "sbom/payments-api.cyclonedx.json"
+        },
+        "impact": -15,
+        "related_entity_id": "dep:pkg:pypi/lodash-compat@4.17.15",
+        "rule_id": "SCR-003"
+      },
+      {
+        "description": "Elevated exploit probability on lodash-compat@4.17.15 via CVE-2022-98765 (EPSS=0.45, percentile=85%).",
+        "evidence": {
+          "epss_percentile": "0.85",
+          "epss_score": "0.45",
+          "parser": "cyclonedx_parser",
+          "source": "cyclonedx",
+          "source_path": "sbom/payments-api.cyclonedx.json"
+        },
+        "impact": -5,
+        "related_entity_id": "vuln:CVE-2022-98765",
+        "rule_id": "SCR-EPSS"
+      },
+      {
+        "description": "CISA KEV-listed CVE CVE-2022-98765 reachable from Marketing Site via lodash-compat@4.17.15.",
+        "evidence": {
+          "kev_added_at": "2025-02-12T00:00:00+00:00",
+          "parser": "cyclonedx_parser",
+          "ransomware_use": "False",
+          "source": "cyclonedx",
+          "source_path": "sbom/payments-api.cyclonedx.json"
+        },
+        "impact": -25,
+        "related_entity_id": "vuln:CVE-2022-98765",
+        "rule_id": "SCR-KEV"
+      },
+      {
+        "description": "Pipeline marketing-site CI has no code scanning enabled.",
+        "evidence": {
+          "parser": "pipeline_parser",
+          "source": "pipelines.yaml",
+          "source_path": "pipelines/pipelines.yaml"
+        },
+        "impact": -8,
+        "related_entity_id": "pipeline:marketing-site-ci",
+        "rule_id": "SCR-006"
+      },
+      {
+        "description": "Required control family 'SCA' is not covered for application (criticality=medium).",
+        "evidence": {},
+        "impact": -7,
+        "related_entity_id": "app:marketing-site",
+        "rule_id": "SCR-010"
+      }
+    ],
+    "plugins_applied": [],
+    "positive_applied": 10,
+    "positive_factors": [
+      {
+        "description": "No open critical findings (outside of active exceptions).",
+        "evidence": {},
+        "impact": 5,
+        "related_entity_id": "app:marketing-site",
+        "rule_id": "SCR-BONUS-NO-CRIT"
+      },
+      {
+        "description": "Vulnerability CVE-2020-11023 declared not_affected by VEX from Marketing Team.",
+        "evidence": {
+          "vex_format": "cyclonedx_vex",
+          "vex_issuer": "Marketing Team",
+          "vex_state": "not_affected"
+        },
+        "impact": 2,
+        "related_entity_id": "vuln:CVE-2020-11023",
+        "rule_id": "SCR-BONUS-VEX"
+      },
+      {
+        "description": "At least one pipeline produces an SBOM.",
+        "evidence": {},
+        "impact": 3,
+        "related_entity_id": "app:marketing-site",
+        "rule_id": "SCR-BONUS-SBOM"
+      }
+    ],
+    "positive_raw": 10,
+    "score": 50
+  },
+  {
+    "application_id": "app:admin-portal",
+    "application_name": "Admin Portal",
+    "base": 100,
+    "bonus_cap": 15,
+    "criticality": "high",
+    "exposure": "internal",
+    "grade": "C",
+    "negative": -42,
+    "negative_factors": [
+      {
+        "description": "Open high finding: Potential SQL injection",
+        "evidence": {
+          "parser": "sarif_parser",
+          "source": "sarif",
+          "source_path": "findings/code-scanning.sarif"
+        },
+        "impact": -8,
+        "related_entity_id": "finding:08184b0931ff8e8e",
+        "rule_id": "SCR-002"
+      },
+      {
+        "description": "Pipeline admin-portal CI ships without an SBOM while application is criticality=high.",
+        "evidence": {
+          "parser": "pipeline_parser",
+          "source": "pipelines.yaml",
+          "source_path": "pipelines/pipelines.yaml"
+        },
+        "impact": -10,
+        "related_entity_id": "pipeline:admin-portal-ci",
+        "rule_id": "SCR-005"
+      },
+      {
+        "description": "No threat model on a high-criticality application (criticality=high).",
+        "evidence": {},
+        "impact": -10,
+        "related_entity_id": "app:admin-portal",
+        "rule_id": "SCR-007"
+      },
+      {
+        "description": "Required control family 'Secrets' is not covered for application (criticality=high).",
+        "evidence": {},
+        "impact": -7,
+        "related_entity_id": "app:admin-portal",
+        "rule_id": "SCR-010"
+      },
+      {
+        "description": "Required control family 'ThreatModel' is not covered for application (criticality=high).",
+        "evidence": {},
+        "impact": -7,
+        "related_entity_id": "app:admin-portal",
+        "rule_id": "SCR-010"
+      }
+    ],
+    "plugins_applied": [],
+    "positive_applied": 10,
+    "positive_factors": [
+      {
+        "description": "No open critical findings (outside of active exceptions).",
+        "evidence": {},
+        "impact": 5,
+        "related_entity_id": "app:admin-portal",
+        "rule_id": "SCR-BONUS-NO-CRIT"
+      },
+      {
+        "description": "No CISA KEV-listed CVE reachable from this application.",
+        "evidence": {},
+        "impact": 5,
+        "related_entity_id": "app:admin-portal",
+        "rule_id": "SCR-BONUS-NO-KEV"
+      }
+    ],
+    "positive_raw": 10,
+    "score": 68
+  }
+]

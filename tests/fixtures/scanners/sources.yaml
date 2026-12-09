@@ -1,0 +1,14 @@
+# Links scanner outputs that carry no application or repository field of their own
+# (Trivy, Grype, gitleaks, Dependabot) to the catalog, one entry per file in findings/.
+# SARIF results declare the same link in `properties.application_id` /
+# `properties.repository_id` instead.
+sources:
+  - file: marketing-site.gitleaks.json
+    repository_id: repo:marketing-site
+  - file: marketing-site.trivy.json
+    application_id: app:marketing-site
+  - file: admin-portal.grype.json
+    application_id: app:admin-portal
+    repository_id: repo:admin-portal
+  - file: legacy-docs.dependabot.json
+    repository_id: repo:legacy-docs

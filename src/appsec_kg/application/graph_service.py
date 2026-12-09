@@ -8,11 +8,13 @@ from pathlib import Path
 from typing import Any
 
 from appsec_kg.application.parse_result import ParsedBundle
+from appsec_kg.errors import ParseError
 from appsec_kg.infrastructure.graph.networkx_graph import (
     SecurityGraph,
     build_graph_from_bundle,
     graph_metadata_from_bundle,
 )
+from appsec_kg.infrastructure.parsers._common import read_input_text, reject_unpaired_surrogates
 from appsec_kg.observability import get_logger
 
 _logger = get_logger("graph")
@@ -52,9 +54,54 @@ class GraphService:
         return output_path
 
     def load(self, path: Path) -> SecurityGraph:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        return SecurityGraph.from_dict(payload)
+        return SecurityGraph.from_dict(self._read_payload(path), source=path)
 
     def load_with_metadata(self, path: Path) -> tuple[SecurityGraph, dict[str, Any]]:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        return SecurityGraph.from_dict(payload), payload.get("metadata") or {}
+        payload = self._read_payload(path)
+        return SecurityGraph.from_dict(payload, source=path), payload.get("metadata") or {}
+
+    @staticmethod
+    def _read_payload(path: Path) -> dict[str, Any]:
+        """Read and shape-check a graph.json, failing with a stable error code.
+
+        Without this, a truncated or unrelated JSON file reached `from_dict` and
+        surfaced as a raw `JSONDecodeError`/`AttributeError` traceback with exit 1 -
+        which CI reads as "regression detected" rather than "bad input".
+        """
+        raw = read_input_text(path)
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ParseError(
+                f"{path} is not valid JSON: {exc}",
+                hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+            ) from exc
+        except (ValueError, RecursionError) as exc:
+            # The decoder raises these, not JSONDecodeError, for an integer over Python's
+            # 4300-digit limit and for nesting deeper than the interpreter recurses. Their
+            # messages are fixed text: nothing from the file is echoed.
+            raise ParseError(
+                f"{path} is not valid JSON: {type(exc).__name__}: {exc}",
+                hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+            ) from exc
+        reject_unpaired_surrogates(path, raw, payload)
+        if not isinstance(payload, dict):
+            raise ParseError(
+                f"{path} is not an appsec-kg graph: expected a JSON object, "
+                f"got {type(payload).__name__}.",
+                hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+            )
+        for key in ("nodes", "edges"):
+            value = payload.get(key)
+            if value is not None and not isinstance(value, list):
+                raise ParseError(
+                    f"{path} is not an appsec-kg graph: {key!r} must be a list, "
+                    f"got {type(value).__name__}.",
+                    hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+                )
+        if "nodes" not in payload and "edges" not in payload:
+            raise ParseError(
+                f"{path} is not an appsec-kg graph: no 'nodes' or 'edges' key.",
+                hint="Regenerate it with `appsec-kg ingest <workspace> --out <path>`.",
+            )
+        return payload

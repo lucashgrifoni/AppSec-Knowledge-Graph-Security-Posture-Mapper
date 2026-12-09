@@ -56,7 +56,7 @@ Base 100 + bonuses 10 (raw 10, cap 15) + penalties -30 = **80**.
 | Rule | Impact | Entity | Description |
 | --- | --- | --- | --- |
 | SCR-BONUS-NO-CRIT | +5 | app:marketing-site | No open critical findings (outside of active exceptions). |
-| SCR-BONUS-VEX | +2 | vuln:CVE-2020-11023 | Vulnerability CVE-2020-11023 declared not_affected by VEX from Payments Platform Security. |
+| SCR-BONUS-VEX | +2 | vuln:CVE-2020-11023 | Vulnerability CVE-2020-11023 declared not_affected by VEX from Marketing Team. |
 | SCR-BONUS-SBOM | +3 | app:marketing-site | At least one pipeline produces an SBOM. |
 
 ### Admin Portal (score 63 / grade C)

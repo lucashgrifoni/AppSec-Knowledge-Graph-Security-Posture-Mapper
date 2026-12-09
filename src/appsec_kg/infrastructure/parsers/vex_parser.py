@@ -21,7 +21,12 @@ from typing import Any
 from appsec_kg.domain.entities import VexStatement
 from appsec_kg.domain.enums import VexJustification, VexState
 from appsec_kg.errors import ParseError
-from appsec_kg.infrastructure.parsers._common import make_provenance, parse_optional_datetime
+from appsec_kg.infrastructure.parsers._common import (
+    load_json,
+    make_provenance,
+    parse_optional_datetime,
+    parser_entrypoint,
+)
 
 _VALID_STATES = {state.value for state in VexState}
 _VALID_JUSTIFICATIONS = {justification.value for justification in VexJustification}
@@ -30,6 +35,16 @@ _SAFE_ID_RE = re.compile(r"[^A-Za-z0-9._:-]+")
 
 def _slugify(value: str) -> str:
     return _SAFE_ID_RE.sub("-", value).strip("-")
+
+
+def _generated_id(prefix: str, source_path: str, vuln_id: str, idx: int) -> str:
+    """Id for a statement its document gives none: ``<prefix>:<file>:<vulnerability>:<index>``.
+
+    The file name keeps two documents that list one vulnerability at the same index apart
+    (one VEX file per product lists the same CVE first); without it the graph kept one of the
+    two statements and dropped the other.
+    """
+    return f"{prefix}:{_slugify(Path(source_path).name)}:{_slugify(vuln_id)}:{idx}"
 
 
 def _normalize_state(value: object) -> VexState | None:
@@ -99,7 +114,7 @@ def _parse_openvex(
             target_id = products[0]
         action = raw.get("action_statement")
         responses = [action] if isinstance(action, str) and action else []
-        statement_id = raw.get("@id") or f"vex:openvex:{_slugify(vuln_id)}:{idx}"
+        statement_id = raw.get("@id") or _generated_id("vex:openvex", source_path, vuln_id, idx)
         statements.append(
             VexStatement(
                 id=statement_id,
@@ -135,6 +150,17 @@ def _parse_cyclonedx_vex(
         parse_optional_datetime(metadata.get("timestamp"), "metadata.timestamp", Path(source_path))
         or ingested_at
     )
+    # The product the document is about, found the way an SBOM names its application: the
+    # `application_id` property first, then the component itself.
+    application_id = next(
+        (
+            prop.get("value")
+            for prop in metadata.get("properties") or []
+            if isinstance(prop, dict) and prop.get("name") == "application_id"
+        ),
+        None,
+    )
+    product = application_id or component.get("bom-ref") or component.get("name")
 
     statements: list[VexStatement] = []
     for idx, raw in enumerate(payload.get("vulnerabilities") or []):
@@ -157,7 +183,7 @@ def _parse_cyclonedx_vex(
         response = analysis.get("response") or []
         if not isinstance(response, list):
             response = [str(response)]
-        statement_id = f"vex:cdx:{_slugify(vuln_id)}:{idx}"
+        statement_id = _generated_id("vex:cdx", source_path, vuln_id, idx)
         statements.append(
             VexStatement(
                 id=statement_id,
@@ -169,6 +195,7 @@ def _parse_cyclonedx_vex(
                 issued_at=issued_at,
                 affected_vulnerability_id=vuln_id,
                 affected_target_id=str(target_id) if target_id else None,
+                product_id=str(product) if product else None,
                 response=[str(r) for r in response if isinstance(r, str)],
                 statement_format="cyclonedx_vex",
                 provenance=provenance,
@@ -177,12 +204,13 @@ def _parse_cyclonedx_vex(
     return statements
 
 
+@parser_entrypoint
 def parse_vex(path: Path, *, ingested_at: datetime, source_path: str) -> list[VexStatement]:
     """Read a VEX file (CycloneDX VEX or OpenVEX) and return its statements."""
     if not path.is_file():
         return []
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 

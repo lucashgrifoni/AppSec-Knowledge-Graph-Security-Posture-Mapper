@@ -22,6 +22,14 @@ import structlog
 
 _CONFIGURED = False
 
+_LOG_LEVELS: dict[str, int] = {
+    "DEBUG": logging.DEBUG,
+    "INFO": logging.INFO,
+    "WARNING": logging.WARNING,
+    "ERROR": logging.ERROR,
+    "CRITICAL": logging.CRITICAL,
+}
+
 
 def new_run_id() -> str:
     """Return a fresh short, URL-safe run identifier (12 hex chars)."""
@@ -75,7 +83,9 @@ def configure(
     handler = logging.StreamHandler(out)
     handler.setFormatter(logging.Formatter("%(message)s"))
     root.addHandler(handler)
-    root.setLevel(getattr(logging, level.upper(), logging.INFO))
+    # Explicit map, not `getattr(logging, ...)`: that resolved any uppercase attribute of
+    # the module, so `BASIC_FORMAT` returned a format string and crashed `setLevel`.
+    root.setLevel(_LOG_LEVELS.get(level.upper(), logging.INFO))
     _CONFIGURED = True
 
 

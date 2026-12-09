@@ -7,6 +7,7 @@ future UI) rely on.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any, Literal
 
@@ -322,6 +323,12 @@ class ExceptionRecord(Entity):
     finding_ids: list[str] = Field(default_factory=list)
     control_ids: list[str] = Field(default_factory=list)
 
+    def is_active_at(self, now: datetime) -> bool:
+        """Active and not yet expired at ``now``, the only state that waives a finding."""
+        return self.exception_status is ExceptionStatus.ACTIVE and (
+            self.expires_at is None or self.expires_at > now
+        )
+
 
 # ---------------------------------------------------------------------------
 # Release, evidence, threat model, environment, exposure
@@ -473,6 +480,14 @@ class VexStatement(Entity):
         default=None,
         description="Optional purl, product id, or package identifier the statement scopes to.",
     )
+    product_id: str | None = Field(
+        default=None,
+        description=(
+            "Product the statement's document is about (CycloneDX VEX: the `application_id` "
+            "entry of `metadata.properties`, else `metadata.component` `bom-ref`, else its "
+            "`name`). Matched against an application's id or name."
+        ),
+    )
     response: list[str] = Field(
         default_factory=list,
         description="Recommended/applied responses, e.g. 'workaround_available', 'will_not_fix'.",
@@ -481,6 +496,55 @@ class VexStatement(Entity):
         ...,
         description="Originating VEX format.",
     )
+
+    def scoped_application(self, application_refs: Collection[str]) -> str | None:
+        """The application this statement is scoped to, as one of ``application_refs``.
+
+        ``application_refs`` holds the id and the name of every catalogued application.
+        The product is ``product_id``, or ``affected_target_id`` when that names an
+        application (OpenVEX ``products``). ``None`` means no catalogued product: the
+        statement then applies in every application, unless :meth:`product_unmatched`.
+        """
+        for ref in (self.product_id, self.affected_target_id):
+            if ref and ref in application_refs:
+                return ref
+        return None
+
+    def product_unmatched(self, application_refs: Collection[str]) -> bool:
+        """Whether the statement names a product that no catalogued application matches.
+
+        Such a product (a purl ``bom-ref``, a bare component name, another spelling of an
+        application id, a typo) is unknown here, so the statement applies to no
+        application: applying it everywhere would let one product's statement clear the
+        vulnerability in another. A supplier VEX whose product is the component it names
+        (``product_id == affected_target_id``) does not count: it speaks about that
+        component wherever it is.
+        """
+        return (
+            self.product_id is not None
+            and self.product_id != self.affected_target_id
+            and self.scoped_application(application_refs) is None
+        )
+
+    def applies_to(
+        self, app: Application, dep: Dependency, application_refs: Collection[str]
+    ) -> bool:
+        """Whether the statement speaks about ``dep`` as a component of ``app``.
+
+        A statement scoped to a catalogued application applies there only, one whose
+        product is unmatched applies nowhere, and one that names no product (or only its
+        own component) applies in every application. A target that is not an application
+        names the component: it must be the dependency's purl or id.
+        """
+        if self.product_unmatched(application_refs):
+            return False
+        product = self.scoped_application(application_refs)
+        if product is not None and product not in (app.id, app.name):
+            return False
+        target = self.affected_target_id
+        if target and target not in application_refs:
+            return target in (dep.id, dep.purl)
+        return True
 
 
 ENTITY_KIND_TO_CLASS: dict[EntityKind, type[Entity]] = {

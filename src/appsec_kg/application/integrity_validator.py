@@ -9,11 +9,18 @@ lines from the orchestrator without changing behavior.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from appsec_kg.application.parse_result import ParsedBundle, ValidationIssue
+from appsec_kg.domain.enums import FindingStatus
 
 
 class IntegrityValidator:
     """Append cross-reference issues to ``bundle.issues``."""
+
+    def __init__(self, *, now: datetime | None = None) -> None:
+        # Decides which exceptions are still active for `accepted-risk-without-exception`.
+        self._now = (now or datetime.now(UTC)).astimezone(UTC)
 
     def validate(self, bundle: ParsedBundle) -> None:
         known_apps = {a.id for a in bundle.applications}
@@ -157,7 +164,27 @@ class IntegrityValidator:
                         entity_id=release.id,
                     )
                 )
+        accepted = {
+            finding_id
+            for exc in bundle.exceptions
+            if exc.is_active_at(self._now)
+            for finding_id in exc.finding_ids
+        }
         for finding in bundle.findings:
+            if finding.finding_status is FindingStatus.ACCEPTED_RISK and finding.id not in accepted:
+                bundle.issues.append(
+                    ValidationIssue(
+                        level="warning",
+                        code="accepted-risk-without-exception",
+                        message=(
+                            "Finding is marked accepted_risk, but no active exception in "
+                            "controls/exceptions.yaml covers it, so it still counts as open "
+                            "risk in the score, the risk queries and the gate."
+                        ),
+                        source_path=finding.provenance.source_path,
+                        entity_id=finding.id,
+                    )
+                )
             if finding.application_id and finding.application_id not in known_apps:
                 bundle.issues.append(
                     ValidationIssue(

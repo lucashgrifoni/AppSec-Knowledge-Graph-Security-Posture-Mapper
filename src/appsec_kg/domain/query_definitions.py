@@ -31,6 +31,7 @@ from appsec_kg.domain.enums import (
     Severity,
     VexState,
 )
+from appsec_kg.domain.scoring import finding_is_open_risk, winning_vex_statement
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
 
 QueryRow = dict[str, Any]
@@ -77,13 +78,18 @@ def _active_exception_for_finding(graph: SecurityGraph, finding_id: str) -> Exce
     now = datetime.now(UTC)
     for edge in graph.incoming(finding_id, RelationshipType.EXCEPTION_COVERS_FINDING):
         exc = graph.entity(edge.source_id)
-        if (
-            isinstance(exc, ExceptionRecord)
-            and exc.exception_status is ExceptionStatus.ACTIVE
-            and (exc.expires_at is None or exc.expires_at > now)
-        ):
+        if isinstance(exc, ExceptionRecord) and exc.is_active_at(now):
             return exc
     return None
+
+
+def _is_open_risk(graph: SecurityGraph, finding: Finding) -> bool:
+    """Whether ``finding`` is still risk: :func:`finding_is_open_risk` with its exception."""
+    excepted = (
+        finding.finding_status is FindingStatus.ACCEPTED_RISK
+        and _active_exception_for_finding(graph, finding.id) is not None
+    )
+    return finding_is_open_risk(finding.finding_status, excepted=excepted)
 
 
 # ---------------------------------------------------------------------------
@@ -180,7 +186,7 @@ def _q_critical_findings_without_control(graph: SecurityGraph) -> list[QueryRow]
         assert isinstance(finding, Finding)
         if finding.severity is not Severity.CRITICAL:
             continue
-        if finding.finding_status is FindingStatus.RESOLVED:
+        if not _is_open_risk(graph, finding):
             continue
         if _active_exception_for_finding(graph, finding.id) is not None:
             continue
@@ -339,7 +345,7 @@ def _q_posture_by_application(graph: SecurityGraph) -> list[QueryRow]:
             finding = graph.entity(edge.target_id)
             if not isinstance(finding, Finding):
                 continue
-            if finding.finding_status is FindingStatus.RESOLVED:
+            if not _is_open_risk(graph, finding):
                 continue
             open_findings += 1
             if finding.severity is Severity.CRITICAL:
@@ -467,7 +473,7 @@ def _q_secrets_active_in_default_branch(graph: SecurityGraph) -> list[QueryRow]:
             continue
         if finding.tool not in ("gitleaks", "secret-scanning", "github-secret-scanning"):
             continue
-        if finding.finding_status is FindingStatus.RESOLVED:
+        if not _is_open_risk(graph, finding):
             continue
         repo = graph.entity(finding.repository_id) if finding.repository_id else None
         rows.append(
@@ -476,9 +482,8 @@ def _q_secrets_active_in_default_branch(graph: SecurityGraph) -> list[QueryRow]:
                 "rule_id": finding.rule_id or "",
                 "tool": finding.tool,
                 "repository_id": finding.repository_id or "",
-                "default_branch": getattr(repo, "default_branch", "main")
-                if isinstance(repo, Repository)
-                else "main",
+                # Only a linked Repository knows its default branch; never guess one.
+                "default_branch": repo.default_branch if isinstance(repo, Repository) else "",
                 "location": finding.location or "",
                 "severity": finding.severity.value,
             }
@@ -496,7 +501,7 @@ def _q_iac_misconfig_in_internet_facing(graph: SecurityGraph) -> list[QueryRow]:
             continue
         if finding.tool.lower() not in iac_tools:
             continue
-        if finding.finding_status is FindingStatus.RESOLVED:
+        if not _is_open_risk(graph, finding):
             continue
         if not finding.application_id:
             continue
@@ -735,31 +740,58 @@ def _q_releases_shipped_with_expired_controls(graph: SecurityGraph) -> list[Quer
 
 
 def _q_vex_suppressed_vulnerabilities(graph: SecurityGraph) -> list[QueryRow]:
-    """All vulnerabilities currently suppressed by a `not_affected` or `fixed` VEX statement."""
-    rows: list[QueryRow] = []
-    for vex in _entities(graph, EntityKind.VEX):
-        if not isinstance(vex, VexStatement):
-            continue
-        if vex.state not in (VexState.NOT_AFFECTED, VexState.FIXED):
-            continue
-        for edge in graph.outgoing(vex.id, RelationshipType.VEX_AFFECTS_VULNERABILITY):
-            vuln = graph.entity(edge.target_id)
-            if not isinstance(vuln, Vulnerability):
-                continue
-            rows.append(
-                {
-                    "vulnerability_id": vuln.id,
-                    "cve": vuln.cve_id or "",
-                    "ghsa": vuln.ghsa_id or "",
-                    "vex_id": vex.id,
-                    "state": vex.state.value,
-                    "justification": vex.justification.value if vex.justification else "",
-                    "issuer": vex.issuer,
-                    "issued_at": vex.issued_at.date().isoformat(),
-                    "format": vex.statement_format,
-                }
-            )
-    rows.sort(key=lambda r: (r["issuer"], r["vulnerability_id"]))
+    """VEX statements that currently clear a vulnerability, once per vulnerability.
+
+    A statement is listed when, for some dependency of some application, it is the
+    statement that decides the vulnerability there (:func:`winning_vex_statement`, as the
+    scorer decides) and it says `not_affected` or `fixed`. Ingest links more than one
+    statement per vulnerability, so a linked statement that a newer one supersedes, or that
+    applies to no dependency, is not listed.
+    """
+    applications = [
+        a for a in _entities(graph, EntityKind.APPLICATION) if isinstance(a, Application)
+    ]
+    application_refs = {a.id for a in applications} | {a.name for a in applications}
+    clearing: dict[tuple[str, str], tuple[Vulnerability, VexStatement]] = {}
+    for app in applications:
+        for repo_edge in graph.outgoing(app.id, RelationshipType.APP_HAS_REPOSITORY):
+            for dep_edge in graph.outgoing(
+                repo_edge.target_id, RelationshipType.REPO_HAS_DEPENDENCY
+            ):
+                dep = graph.entity(dep_edge.target_id)
+                if not isinstance(dep, Dependency):
+                    continue
+                for vuln_edge in graph.outgoing(
+                    dep.id, RelationshipType.DEPENDENCY_HAS_VULNERABILITY
+                ):
+                    vuln = graph.entity(vuln_edge.target_id)
+                    if not isinstance(vuln, Vulnerability):
+                        continue
+                    statements = [
+                        stmt
+                        for edge in graph.incoming(
+                            vuln.id, RelationshipType.VEX_AFFECTS_VULNERABILITY
+                        )
+                        if isinstance(stmt := graph.entity(edge.source_id), VexStatement)
+                    ]
+                    vex = winning_vex_statement(statements, app, dep, application_refs)
+                    if vex is not None and vex.state in (VexState.NOT_AFFECTED, VexState.FIXED):
+                        clearing[(vuln.id, vex.id)] = (vuln, vex)
+    rows: list[QueryRow] = [
+        {
+            "vulnerability_id": vuln.id,
+            "cve": vuln.cve_id or "",
+            "ghsa": vuln.ghsa_id or "",
+            "vex_id": vex.id,
+            "state": vex.state.value,
+            "justification": vex.justification.value if vex.justification else "",
+            "issuer": vex.issuer,
+            "issued_at": vex.issued_at.date().isoformat(),
+            "format": vex.statement_format,
+        }
+        for vuln, vex in clearing.values()
+    ]
+    rows.sort(key=lambda r: (r["issuer"], r["vulnerability_id"], r["vex_id"]))
     return rows
 
 
@@ -1120,7 +1152,9 @@ QUERY_CATALOG: dict[str, QueryDefinition] = {
     "vex-suppressed-vulnerabilities": QueryDefinition(
         name="vex-suppressed-vulnerabilities",
         description=(
-            "Vulnerabilities currently suppressed by a `not_affected` or `fixed` VEX statement."
+            "Vulnerabilities currently suppressed by a `not_affected` or `fixed` VEX statement: "
+            "the latest statement that applies to a dependency of an application, as the "
+            "score decides."
         ),
         columns=[
             "vulnerability_id",

@@ -70,7 +70,7 @@ Enrichment never mutates parser output in place. Each enrichment step:
 2. Walks the bundle, looks up each `Vulnerability` (or `Control` for OpenCRE) by external id.
 3. Replaces matched entities with `model_copy(update=...)` so Pydantic invariants stay intact.
 
-VEX is different - it is a **separate entity** (`VexStatement`) linked via `VEX_AFFECTS_VULNERABILITY`. The scorer reads the winning statement per vulnerability and suppresses penalties accordingly.
+VEX is different - it is a **separate entity** (`VexStatement`) linked via `VEX_AFFECTS_VULNERABILITY`. The scorer reads, per application and dependency, the latest statement that applies to them (its product and component, see `docs/SCORING_MODEL.md`) and suppresses penalties accordingly.
 
 ## Plugin discovery
 
@@ -80,7 +80,7 @@ VEX is different - it is a **separate entity** (`VexStatement`) linked via `VEX_
 - `appsec_kg.queries` - additional `QueryDefinition`s merged into the catalog.
 - `appsec_kg.scoring_rules` - callables `(graph, app, score) -> None` invoked after the built-in scorers.
 
-Discovery is **lazy** and **isolated**: a single import failure logs a warning and continues. Built-in parsers/queries/scoring rules remain hardcoded for predictability.
+Discovery is **lazy** and **isolated**: a single import failure logs a warning and continues. Built-in parsers/queries/scoring rules remain hardcoded for predictability. `ScoringService` discovers the scoring rules once, when it is created; a rule that raises is logged (`scoring_plugin_failed`) and its changes to that score are discarded, and each score lists the rules that ran in `plugins_applied` (see `docs/SCORING_MODEL.md`).
 
 ## Output adapters
 
@@ -92,7 +92,7 @@ Each output format is a pure function over `SecurityGraph`:
 | `csv_exporter` | CSV bundle | One file per query plus entity tables. |
 | `badge_exporter` | SVG | Shields-style flat badge derived from worst grade. |
 
-Markdown (posture report and score tables) is rendered by `report_service` and the CLI; JSON output is the verbatim `graph.json` written by `graph_service`.
+Markdown (posture report and score tables) is rendered by `report_service` and the CLI; JSON output is a copy of the `graph.json` written by `graph_service`, with LF line endings.
 
 ## Schemas as a contract
 

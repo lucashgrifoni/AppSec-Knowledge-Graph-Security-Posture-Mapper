@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import functools
 import json
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NoReturn
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from appsec_kg import __version__
@@ -22,7 +24,9 @@ from appsec_kg.application.diff_service import (
 from appsec_kg.application.explain_service import ExplainService
 from appsec_kg.application.gate_service import (
     GateService,
+    ingested_without_findings_source,
     load_policy,
+    policy_rule_lines,
     render_gate_table,
 )
 from appsec_kg.application.graph_service import GraphService
@@ -36,7 +40,7 @@ from appsec_kg.application.scoring_service import (
 )
 from appsec_kg.application.workspace import WorkspaceLayout
 from appsec_kg.domain.scoring import ApplicationScore, GroupedScore
-from appsec_kg.errors import AppSecKgError, DiffError, WorkspaceError
+from appsec_kg.errors import AppSecKgError, ExportError, WorkspaceError
 from appsec_kg.infrastructure.exporters.badge_exporter import render_posture_badge
 from appsec_kg.infrastructure.exporters.csv_exporter import export_csv_bundle
 from appsec_kg.infrastructure.exporters.html_exporter import render_html_report
@@ -67,18 +71,139 @@ _EXIT_CODE_BY_ERROR_CODE: dict[str, int] = {
     "UNKNOWN_QUERY": 2,
     "GRAPH_NOT_FOUND": 2,
     "SCORING_ERROR": 1,
-    "EXPORT_ERROR": 1,
-    "GATE_ERROR": 3,
+    # An output file that cannot be written. Never 1: from `diff` and `gate` that means
+    # "regression detected" / "policy violated", which a failed write says nothing about.
+    "EXPORT_ERROR": 2,
+    # A missing or malformed policy is a configuration error like any other (2).
+    # Code 3 is reserved for "the gate ran but could not evaluate anything", which a
+    # pipeline must not confuse with 1 ("evaluated, and the policy was violated").
+    "GATE_ERROR": 2,
+    "GATE_NOT_EVALUATED": 3,
     "DIFF_ERROR": 1,
     "VALIDATION_ERROR": 1,
+    "ENTITY_NOT_FOUND": 2,
+    "INVALID_OUTPUT_PATH": 2,
 }
 
 
+def _emit(payload: str) -> None:
+    """Write an already-rendered payload to stdout verbatim, ending with one newline.
+
+    Deliberately bypasses `console`: `rich.Console.print` word-wraps at the terminal
+    width and interprets ``[tag]`` sequences as console markup. Both corrupt output
+    that is meant to be consumed rather than read - wrapping injects raw newlines
+    inside JSON string values (making `--format json` unparseable), and markup
+    parsing silently deletes the ``[rule_type]`` / ``[kind]`` markers from the gate
+    and diff tables. Encoding is forced to UTF-8 so payloads built with
+    ``ensure_ascii=False`` survive a non-UTF-8 console codepage.
+    """
+    text = payload if payload.endswith("\n") else payload + "\n"
+    stream = sys.stdout
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:  # pragma: no cover - stream without a binary layer
+        stream.write(text)
+        stream.flush()
+        return
+    stream.flush()
+    buffer.write(text.encode("utf-8"))
+    buffer.flush()
+
+
+def _status(message: str) -> None:
+    """Print a progress/confirmation notice on stderr, keeping stdout payload-only.
+
+    `gate --format json --sarif-out ...` used to append its "sarif written" notice to
+    stdout right after the JSON document, so the stream stopped being parseable. Notices
+    are not the requested output, so they belong on stderr for every command.
+    """
+    error_console.print(message)
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """True when ``a`` and ``b`` name one file.
+
+    ``resolve()`` alone sees two names for one file as two files: a hard link, or another
+    letter case on a case-insensitive file system that does not canonicalize it (macOS).
+    `samefile()` compares the files themselves, but needs both to exist.
+
+    Python 3.12's `exists()` re-raises EACCES (3.13 returns False). A path that cannot be
+    stat'ed falls back to comparing names: it cannot be opened either, so the write that
+    follows reports the error.
+    """
+    try:
+        if a.exists() and b.exists():
+            return a.samefile(b)
+    except OSError:
+        pass
+    return a.resolve() == b.resolve()
+
+
+def _guard_output_path(out: Path, *sources: Path, option: str = "--out") -> None:
+    """Refuse to write output over a file the command reads, or onto a directory.
+
+    ``appsec-kg query ./build/graph.json <q> --out ./build/graph.json`` is an easy slip
+    - both arguments are the same kind of path - and it used to overwrite the graph with
+    the query result, exit 0, and print "wrote ...". A directory target used to surface
+    as a bare `PermissionError`, which sends the user after file ACLs instead.
+    """
+    try:
+        is_dir = out.is_dir()
+        clash = next((s for s in sources if _same_file(out, s)), None)
+    except OSError:
+        # Python 3.12 re-raises EACCES from `is_dir()` (e.g. `--out /root/x.json` as a
+        # non-root user). A path that cannot be stat'ed cannot be opened either: the write
+        # reports it as EXPORT_ERROR (exit 2) instead of a traceback with exit 1.
+        return
+    if is_dir:
+        raise ExportError(
+            f"{option} must be a file path, not a directory: {out}",
+            code="INVALID_OUTPUT_PATH",
+            hint=f"Pass a file name, e.g. {option} ./reports/result.json.",
+        )
+    if clash is not None:
+        raise ExportError(
+            f"{option} would overwrite an input of this command: {clash}",
+            code="INVALID_OUTPUT_PATH",
+            hint="Write the output somewhere else; appsec-kg never overwrites a file it reads.",
+        )
+
+
+def _write_payload(
+    out: Path, payload: str, *, sources: tuple[Path, ...] = (), option: str = "--out"
+) -> None:
+    """Write a rendered payload to ``out`` byte-identically to what `_emit` would print.
+
+    Every file the CLI writes goes through here, so each one gets the same guard and the
+    same bytes on every platform. Uses ``newline=""`` so the text layer performs no newline
+    translation. Without it, Windows rewrites every ``\\n`` as ``\\r\\n``, which turns the
+    ``\\r\\n`` terminators the `csv` module already emits into ``\\r\\r\\n`` and corrupts
+    the CSV.
+    """
+    _guard_output_path(out, *sources, option=option)
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("w", encoding="utf-8", newline="") as handle:
+            handle.write(payload)
+    except OSError as exc:
+        raise _write_error(out, exc) from exc
+
+
+def _write_error(out: Path, exc: OSError) -> ExportError:
+    return ExportError(
+        f"could not write {out}: {exc}",
+        hint="Pass a path whose parent directory can be created and written to.",
+    )
+
+
 def _handle_error(exc: AppSecKgError) -> NoReturn:
-    """Render an AppSecKgError consistently and exit with its mapped code."""
-    error_console.print(f"[bold red]\\[{exc.code}][/bold red] {exc}")
+    """Render an AppSecKgError consistently and exit with its mapped code.
+
+    Messages echo input values, so they are escaped: Rich would otherwise read `[/x]` in a
+    value as a closing tag (MarkupError, a traceback) and swallow `[bold]`.
+    """
+    error_console.print(f"[bold red]\\[{exc.code}][/bold red] {escape(str(exc))}")
     if exc.hint:
-        error_console.print(f"[dim]hint: {exc.hint}[/dim]")
+        error_console.print(f"[dim]hint: {escape(exc.hint)}[/dim]")
     exit_code = _EXIT_CODE_BY_ERROR_CODE.get(exc.code, 1)
     raise typer.Exit(code=exit_code)
 
@@ -120,7 +245,7 @@ def main(
     log_level: str = typer.Option(
         "INFO",
         "--log-level",
-        help="Log level: DEBUG, INFO, WARNING, ERROR.",
+        help="Log level: DEBUG, INFO, WARNING, ERROR, CRITICAL.",
         case_sensitive=False,
     ),
 ) -> None:
@@ -130,7 +255,16 @@ def main(
         raise typer.BadParameter(
             f"--log-format must be one of auto|console|json, got {log_format!r}"
         )
-    configure_logging(level=log_level.upper(), format=fmt)
+    # Validated like --log-format. An unchecked value used to resolve through
+    # `getattr(logging, value.upper(), INFO)`: most typos silently downgraded to INFO
+    # (so `--log-level DEBGU` quietly produced no debug output), while a name that
+    # happens to exist on the logging module - `BASIC_FORMAT` - crashed setLevel.
+    level = log_level.upper()
+    if level not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+        raise typer.BadParameter(
+            f"--log-level must be one of DEBUG|INFO|WARNING|ERROR|CRITICAL, got {log_level!r}"
+        )
+    configure_logging(level=level, format=fmt)
     clear_context()
     bind_run_context()
 
@@ -161,7 +295,7 @@ def init_cmd(
         layout.releases_file.parent,
     ]:
         directory.mkdir(parents=True, exist_ok=True)
-    console.print(f"[green]workspace ready:[/green] {target}")
+    _status(f"[green]workspace ready:[/green] {target}")
 
 
 @app.command("validate")
@@ -241,15 +375,21 @@ def ingest_cmd(
         )
         raise typer.Exit(code=1)
 
+    layout = WorkspaceLayout(root=workspace.resolve())
+    feeds = (p for p in (epss_feed, kev_feed, opencre_cache) if p is not None)
+    _guard_output_path(out, *layout.fixed_files(), *layout.discovered_files(), *feeds)
     graph_service = GraphService()
     graph = graph_service.build(bundle)
-    written_path = graph_service.export(
-        graph,
-        output_path=out.resolve(),
-        bundle=bundle,
-        workspace_root=str(workspace.resolve()),
-    )
-    console.print(
+    try:
+        written_path = graph_service.export(
+            graph,
+            output_path=out.resolve(),
+            bundle=bundle,
+            workspace_root=str(workspace.resolve()),
+        )
+    except OSError as exc:
+        raise _write_error(out, exc) from exc
+    _status(
         f"[green]graph written[/green] nodes={len(graph.entities)} "
         f"edges={len(graph.relationships)} path={written_path}"
     )
@@ -260,24 +400,12 @@ def _print_file_inventory(layout: WorkspaceLayout) -> None:
     table.add_column("Path", no_wrap=False)
     table.add_column("Status")
 
-    expected = [
-        layout.applications_file,
-        layout.owners_file,
-        layout.repositories_file,
-        layout.services_file,
-        layout.pipelines_file,
-        layout.policies_file,
-        layout.controls_file,
-        layout.exceptions_file,
-        layout.releases_file,
-    ]
-    for path in expected:
+    for path in layout.fixed_files():
         status = "[green]found[/green]" if path.is_file() else "[yellow]missing[/yellow]"
-        table.add_row(layout.relative(path), status)
-    for sarif_path in layout.sarif_files():
-        table.add_row(layout.relative(sarif_path), "[green]found[/green]")
-    for sbom_path in layout.sbom_files():
-        table.add_row(layout.relative(sbom_path), "[green]found[/green]")
+        table.add_row(escape(layout.relative(path)), status)
+    # Scanner output, SPDX, OSV and VEX were parsed and counted but never listed here.
+    for path in layout.discovered_files():
+        table.add_row(escape(layout.relative(path)), "[green]found[/green]")
     console.print(table)
 
 
@@ -306,12 +434,13 @@ def _print_issues(issues) -> None:  # noqa: ANN001 - accepts Sequence[Validation
     table.add_column("Message")
     for issue in issues:
         color = {"error": "red", "warning": "yellow", "info": "blue"}[issue.level]
+        # Cells are markup too; ids, paths and messages carry workspace values.
         table.add_row(
             f"[{color}]{issue.level}[/{color}]",
-            issue.code,
-            issue.source_path or "",
-            issue.entity_id or "",
-            issue.message,
+            escape(issue.code),
+            escape(issue.source_path or ""),
+            escape(issue.entity_id or ""),
+            escape(issue.message),
         )
     console.print(table)
 
@@ -350,16 +479,20 @@ def query_cmd(
 
     fmt_norm = fmt.lower()
     if fmt_norm == "table":
+        if out is not None:
+            raise typer.BadParameter(
+                "--out is not supported with --format table (there is no payload to "
+                "write); use --format json, markdown or csv"
+            )
         _render_table(result)
         return
 
     payload = _render_text(result, fmt_norm)
     if out is not None:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(payload, encoding="utf-8")
-        console.print(f"[green]wrote[/green] {out}")
+        _write_payload(out, payload, sources=(graph_path,))
+        _status(f"[green]wrote[/green] {out}")
     else:
-        console.print(payload)
+        _emit(payload)
 
 
 @app.command("list-queries")
@@ -453,6 +586,15 @@ def score_cmd(
     scores = ScoringService().score_applications(graph)
     fmt_norm = fmt.lower()
 
+    # `--format table` renders straight to the console and has no payload to write, so
+    # `--out` used to be accepted and then silently ignored: exit 0, no file, and a
+    # downstream step publishing a stale or missing artifact with no signal.
+    if fmt_norm == "table" and out is not None:
+        raise typer.BadParameter(
+            "--out is not supported with --format table (there is no payload to write); "
+            "use --format json or markdown"
+        )
+
     if by_norm == "application":
         if fmt_norm == "table":
             _render_scores_table(scores)
@@ -486,11 +628,10 @@ def score_cmd(
             )
 
     if out is not None:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(payload, encoding="utf-8")
-        console.print(f"[green]wrote[/green] {out}")
+        _write_payload(out, payload, sources=(graph_path,))
+        _status(f"[green]wrote[/green] {out}")
     else:
-        console.print(payload)
+        _emit(payload)
 
 
 def _render_scores_table(scores: list[ApplicationScore]) -> None:
@@ -604,19 +745,25 @@ def report_cmd(
         "markdown",
         "--format",
         "-f",
-        help="Output format: markdown.",
+        help="Output format: markdown or html.",
     ),
-    out: Path = typer.Option(
-        Path("reports/security-posture-report.md"),
+    out: Path | None = typer.Option(
+        None,
         "--out",
         "-o",
-        help="Path for the rendered report.",
+        help=(
+            "Path for the rendered report [default: reports/security-posture-report.md, "
+            "or .html with --format html]."
+        ),
     ),
 ) -> None:
-    """Render the full Markdown posture report."""
+    """Render the full posture report (Markdown or self-contained HTML)."""
     fmt_norm = fmt.lower()
     if fmt_norm not in ("markdown", "html"):
         raise typer.BadParameter(f"unsupported --format {fmt!r} (use markdown or html)")
+    if out is None:
+        suffix = "html" if fmt_norm == "html" else "md"
+        out = Path(f"reports/security-posture-report.{suffix}")
     try:
         graph = GraphService().load(graph_path)
     except FileNotFoundError as exc:
@@ -628,9 +775,8 @@ def report_cmd(
     body = (
         render_html_report(graph) if fmt_norm == "html" else ReportService().render_markdown(graph)
     )
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(body, encoding="utf-8")
-    console.print(f"[green]report written[/green] {out.resolve()}")
+    _write_payload(out, body, sources=(graph_path,))
+    _status(f"[green]report written[/green] {out.resolve()}")
 
 
 @app.command("export")
@@ -643,11 +789,14 @@ def export_cmd(
         "-f",
         help="Output format: csv or json.",
     ),
-    out: Path = typer.Option(
-        Path("reports/csv"),
+    out: Path | None = typer.Option(
+        None,
         "--out",
         "-o",
-        help="Destination directory for CSVs, or file path for JSON.",
+        help=(
+            "Destination directory for CSVs [default: reports/csv], "
+            "or file path for JSON [default: reports/graph.json]."
+        ),
     ),
 ) -> None:
     """Export CSVs (or a consolidated JSON) suitable for sharing with stakeholders."""
@@ -661,18 +810,28 @@ def export_cmd(
             hint="Run `appsec-kg ingest <workspace>` to produce a graph.json first.",
         ) from exc
     if fmt_norm == "csv":
-        out_dir = out.resolve()
-        out_dir.mkdir(parents=True, exist_ok=True)
-        written = export_csv_bundle(graph, out_dir)
-        console.print(f"[green]wrote {len(written)} CSV files[/green] under {out_dir}")
+        out_dir = (out if out is not None else Path("reports/csv")).resolve()
+        try:
+            # Inside the try: Python 3.12's `exists()` re-raises EACCES.
+            if out_dir.exists() and not out_dir.is_dir():
+                raise ExportError(
+                    f"--out must be a directory for --format csv, not a file: {out_dir}",
+                    code="INVALID_OUTPUT_PATH",
+                    hint="Pass a directory, e.g. --out ./reports/csv.",
+                )
+            out_dir.mkdir(parents=True, exist_ok=True)
+            written = export_csv_bundle(graph, out_dir)
+        except OSError as exc:
+            raise _write_error(out_dir, exc) from exc
+        _status(f"[green]wrote {len(written)} CSV files[/green] under {out_dir}")
         for path in written:
-            console.print(f"  - {path.relative_to(out_dir).as_posix()}")
+            _status(f"  - {path.relative_to(out_dir).as_posix()}")
     elif fmt_norm == "json":
-        # The graph.json itself is the canonical JSON export; copy it verbatim.
-        content = graph_path.read_text(encoding="utf-8")
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(content, encoding="utf-8")
-        console.print(f"[green]wrote[/green] {out.resolve()}")
+        target = out if out is not None else Path("reports/graph.json")
+        # The graph.json itself is the canonical JSON export: its text is copied as is,
+        # with LF line endings on every platform.
+        _write_payload(target, graph_path.read_text(encoding="utf-8"), sources=(graph_path,))
+        _status(f"[green]wrote[/green] {target.resolve()}")
     else:
         raise typer.BadParameter(f"unsupported --format {fmt!r} (use csv or json)")
 
@@ -699,10 +858,13 @@ def diff_cmd(
     ),
 ) -> None:
     """Compare two graph.json snapshots and report regressions and score deltas."""
+    # BadParameter (exit 2), not DiffError (exit 1): exit 1 from `diff` means "regression
+    # detected", so a typo like `--fail-on regression` used to report a regression that
+    # never happened. Matches how --format and --by already classify a bad enum value.
     try:
         mode = parse_fail_on(fail_on)
     except ValueError as exc:
-        raise DiffError(str(exc), code="DIFF_ERROR") from exc
+        raise typer.BadParameter(str(exc)) from exc
     try:
         result = DiffService().diff(base, head)
     except FileNotFoundError as exc:
@@ -723,11 +885,10 @@ def diff_cmd(
         raise typer.BadParameter(f"unsupported --format {fmt!r} (use table, json, markdown)")
 
     if out is not None:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(payload, encoding="utf-8")
-        console.print(f"[green]wrote[/green] {out.resolve()}")
+        _write_payload(out, payload, sources=(base, head))
+        _status(f"[green]wrote[/green] {out.resolve()}")
     else:
-        console.print(payload)
+        _emit(payload)
 
     code = diff_exit_code(result, mode)
     if code != 0:
@@ -759,10 +920,20 @@ def gate_cmd(
         "--sarif-out",
         help="Optional path to also write a SARIF 2.1.0 file (one result per violation).",
     ),
+    allow_empty: bool = typer.Option(
+        False,
+        "--allow-empty-graph",
+        help=(
+            "Report PASS even when the graph has no entities, the policy has no rules, "
+            "a min_score / policy_coverage_min rule finds no application to measure, or "
+            "a max_severity rule runs on a graph ingested with no findings file. "
+            "Off by default: an unevaluated gate fails closed."
+        ),
+    ),
 ) -> None:
     """Apply a CI policy to a graph.json and exit non-zero on any violation."""
     try:
-        graph = GraphService().load(graph_path)
+        graph, metadata = GraphService().load_with_metadata(graph_path)
     except FileNotFoundError as exc:
         raise WorkspaceError(
             str(exc),
@@ -771,7 +942,12 @@ def gate_cmd(
         ) from exc
 
     gate_policy = load_policy(policy)
-    result = GateService().evaluate(graph, gate_policy)
+    result = GateService().evaluate(
+        graph,
+        gate_policy,
+        allow_empty=allow_empty,
+        no_findings_source=ingested_without_findings_source(metadata),
+    )
 
     fmt_norm = fmt.lower()
     if fmt_norm == "table":
@@ -783,20 +959,32 @@ def gate_cmd(
     else:
         raise typer.BadParameter(f"unsupported --format {fmt!r} (use table, json, markdown)")
 
+    # Check both targets before writing either, so a bad --sarif-out cannot leave a fresh
+    # --out behind, and the SARIF file cannot overwrite the payload written a moment before.
+    inputs = (graph_path, policy)
     if out is not None:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(payload, encoding="utf-8")
-        console.print(f"[green]wrote[/green] {out.resolve()}")
+        _guard_output_path(out, *inputs)
+    if sarif_out is not None:
+        _guard_output_path(sarif_out, *inputs, option="--sarif-out")
+        if out is not None and _same_file(out, sarif_out):
+            raise ExportError(
+                f"--out and --sarif-out name the same file: {sarif_out}",
+                code="INVALID_OUTPUT_PATH",
+                hint="Give the SARIF file its own path, e.g. --sarif-out ./reports/gate.sarif.",
+            )
+
+    if out is not None:
+        _write_payload(out, payload, sources=inputs)
+        _status(f"[green]wrote[/green] {out.resolve()}")
     else:
-        console.print(payload)
+        _emit(payload)
 
     if sarif_out is not None:
-        sarif_out.parent.mkdir(parents=True, exist_ok=True)
-        sarif_out.write_text(
-            json.dumps(result.to_sarif(), indent=2, ensure_ascii=False),
-            encoding="utf-8",
+        sarif = json.dumps(
+            result.to_sarif(policy, policy_rule_lines(policy)), indent=2, ensure_ascii=False
         )
-        console.print(f"[green]sarif written[/green] {sarif_out.resolve()}")
+        _write_payload(sarif_out, sarif, sources=inputs, option="--sarif-out")
+        _status(f"[green]sarif written[/green] {sarif_out.resolve()}")
 
     if not result.passed:
         raise typer.Exit(code=1)
@@ -841,11 +1029,10 @@ def explain_cmd(
         raise typer.BadParameter(f"unsupported --format {fmt!r} (use markdown or json)")
 
     if out is not None:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(payload, encoding="utf-8")
-        console.print(f"[green]wrote[/green] {out.resolve()}")
+        _write_payload(out, payload, sources=(graph_path,))
+        _status(f"[green]wrote[/green] {out.resolve()}")
     else:
-        console.print(payload)
+        _emit(payload)
 
 
 @app.command("badge")
@@ -865,9 +1052,8 @@ def badge_cmd(
             hint="Run `appsec-kg ingest <workspace>` first.",
         ) from exc
     svg = render_posture_badge(graph, label=label)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(svg, encoding="utf-8")
-    console.print(f"[green]badge written[/green] {out.resolve()}")
+    _write_payload(out, svg, sources=(graph_path,))
+    _status(f"[green]badge written[/green] {out.resolve()}")
 
 
 if __name__ == "__main__":

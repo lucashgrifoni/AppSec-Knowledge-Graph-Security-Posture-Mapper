@@ -9,7 +9,7 @@ from appsec_kg.application.query_service import QueryResult, QueryService
 from appsec_kg.application.scoring_service import ScoringService
 from appsec_kg.domain.entities import Application, Finding
 from appsec_kg.domain.enums import EntityKind, FindingStatus, Severity
-from appsec_kg.domain.scoring import ApplicationScore
+from appsec_kg.domain.scoring import ApplicationScore, finding_is_open_risk
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
 
 
@@ -63,13 +63,7 @@ class ReportService:
         scores: list[ApplicationScore],
         queries: dict[str, QueryResult],
     ) -> str:
-        open_critical = sum(
-            1
-            for f in graph.nodes_by_kind(EntityKind.FINDING)
-            if isinstance(f, Finding)
-            and f.severity is Severity.CRITICAL
-            and f.finding_status is not FindingStatus.RESOLVED
-        )
+        open_critical = len(self._open_critical_findings(graph))
         crit_dep_rows = queries["internet-facing-critical-dependencies"].rows
         release_gap_rows = queries["release-readiness-gaps"].rows
         owner_gap_rows = queries["repositories-without-owner"].rows
@@ -89,13 +83,7 @@ class ReportService:
 
     def _top_risks(self, graph: SecurityGraph, queries: dict[str, QueryResult]) -> str:
         lines = ["## Top risks", ""]
-        crit_findings = [
-            f
-            for f in graph.nodes_by_kind(EntityKind.FINDING)
-            if isinstance(f, Finding)
-            and f.severity is Severity.CRITICAL
-            and f.finding_status is not FindingStatus.RESOLVED
-        ]
+        crit_findings = self._open_critical_findings(graph)
         if crit_findings:
             lines.append("### Critical findings (unresolved)")
             lines.append("")
@@ -120,6 +108,19 @@ class ReportService:
                 )
             lines.append("")
         return "\n".join(lines).rstrip()
+
+    def _open_critical_findings(self, graph: SecurityGraph) -> list[Finding]:
+        """Critical findings still open risk, by the status test the score and queries use."""
+        found: list[Finding] = []
+        for f in graph.nodes_by_kind(EntityKind.FINDING):
+            if not isinstance(f, Finding) or f.severity is not Severity.CRITICAL:
+                continue
+            excepted = f.finding_status is FindingStatus.ACCEPTED_RISK and (
+                self._scoring_service.has_active_exception(graph, f.id)
+            )
+            if finding_is_open_risk(f.finding_status, excepted=excepted):
+                found.append(f)
+        return found
 
     def _scores_section(self, scores: list[ApplicationScore]) -> str:
         lines = ["## Score per application", ""]

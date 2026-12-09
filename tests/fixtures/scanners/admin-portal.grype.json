@@ -1,0 +1,26 @@
+{
+  "matches": [
+    {
+      "vulnerability": {
+        "id": "CVE-2026-90002",
+        "severity": "High",
+        "description": "Synthetic request smuggling in flask-compat.",
+        "cvss": [
+          {
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+            "metrics": { "baseScore": 7.5 }
+          }
+        ]
+      },
+      "artifact": {
+        "name": "flask-compat",
+        "version": "0.9.0",
+        "type": "python",
+        "purl": "pkg:pypi/flask-compat@0.9.0"
+      }
+    }
+  ],
+  "source": { "type": "directory", "target": "." },
+  "descriptor": { "name": "grype", "version": "0.80.0" }
+}

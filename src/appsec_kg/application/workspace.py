@@ -130,6 +130,46 @@ class WorkspaceLayout:
             return []
         return sorted(p for p in self.findings_dir.glob("*.dependabot.json") if p.is_file())
 
+    @property
+    def scanner_sources_file(self) -> Path:
+        """Links Trivy/Grype/gitleaks/Dependabot files to an application or repository."""
+        return self.findings_dir / "sources.yaml"
+
+    def fixed_files(self) -> list[Path]:
+        """The fixed-name files the loader reads when they exist (all optional)."""
+        return [
+            self.applications_file,
+            self.owners_file,
+            self.repositories_file,
+            self.services_file,
+            self.pipelines_file,
+            self.policies_file,
+            self.controls_file,
+            self.exceptions_file,
+            self.releases_file,
+        ]
+
+    def discovered_files(self) -> list[Path]:
+        """Every other file the loader reads, as found on disk, in load order.
+
+        The files matched by name pattern, plus ``findings/sources.yaml`` when present.
+        Together with :meth:`fixed_files` this is every workspace file ingest reads.
+        """
+        files = [
+            *self.sarif_files(),
+            *self.sbom_files(),
+            *self.spdx_files(),
+            *self.osv_files(),
+            *self.trivy_files(),
+            *self.grype_files(),
+            *self.gitleaks_files(),
+            *self.dependabot_files(),
+        ]
+        if self.scanner_sources_file.is_file():
+            files.append(self.scanner_sources_file)
+        files.extend(self.vex_files())
+        return files
+
     def relative(self, path: Path) -> str:
         """Return ``path`` as a POSIX-style string relative to the workspace root."""
         try:

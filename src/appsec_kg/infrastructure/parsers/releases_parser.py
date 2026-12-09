@@ -9,10 +9,12 @@ from pathlib import Path
 from appsec_kg.domain.entities import Evidence, Release, ThreatModel
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
+    input_errors_as_parse_error,
     load_yaml,
     make_provenance,
     parse_datetime,
     parse_optional_datetime,
+    parser_entrypoint,
 )
 
 
@@ -23,6 +25,7 @@ class ReleasesResult:
     threat_models: list[ThreatModel]
 
 
+@parser_entrypoint
 def parse_releases(path: Path, *, ingested_at: datetime, source_path: str) -> ReleasesResult:
     data = load_yaml(path)
     releases_raw = data.get("releases") or []
@@ -45,7 +48,7 @@ def parse_releases(path: Path, *, ingested_at: datetime, source_path: str) -> Re
         for ev_idx, ev in enumerate(evidence_entries):
             if not isinstance(ev, dict):
                 raise ParseError(f"{path}: releases[{idx}].evidence[{ev_idx}] must be a mapping")
-            try:
+            with input_errors_as_parse_error(path, f"releases[{idx}].evidence[{ev_idx}]"):
                 evidence = Evidence(
                     id=ev["id"],
                     name=ev["name"],
@@ -59,14 +62,10 @@ def parse_releases(path: Path, *, ingested_at: datetime, source_path: str) -> Re
                     ),
                     provenance=provenance,
                 )
-            except KeyError as exc:
-                raise ParseError(
-                    f"{path}: releases[{idx}].evidence[{ev_idx}] missing required field {exc.args[0]!r}"
-                ) from exc
             evidence_list.append(evidence)
             evidence_ids.append(evidence.id)
 
-        try:
+        with input_errors_as_parse_error(path, f"releases[{idx}]"):
             release = Release(
                 id=entry["id"],
                 name=entry["name"],
@@ -80,17 +79,13 @@ def parse_releases(path: Path, *, ingested_at: datetime, source_path: str) -> Re
                 evidence_ids=evidence_ids,
                 provenance=provenance,
             )
-        except KeyError as exc:
-            raise ParseError(
-                f"{path}: releases[{idx}] missing required field {exc.args[0]!r}"
-            ) from exc
         releases.append(release)
 
     threat_models: list[ThreatModel] = []
     for idx, entry in enumerate(tms_raw):
         if not isinstance(entry, dict):
             raise ParseError(f"{path}: threat_models[{idx}] must be a mapping")
-        try:
+        with input_errors_as_parse_error(path, f"threat_models[{idx}]"):
             threat_model = ThreatModel(
                 id=entry["id"],
                 name=entry["name"],
@@ -104,10 +99,6 @@ def parse_releases(path: Path, *, ingested_at: datetime, source_path: str) -> Re
                 ),
                 provenance=provenance,
             )
-        except KeyError as exc:
-            raise ParseError(
-                f"{path}: threat_models[{idx}] missing required field {exc.args[0]!r}"
-            ) from exc
         threat_models.append(threat_model)
 
     return ReleasesResult(releases=releases, evidence=evidence_list, threat_models=threat_models)

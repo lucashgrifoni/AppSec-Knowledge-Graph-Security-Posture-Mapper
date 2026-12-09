@@ -20,7 +20,6 @@ from appsec_kg.domain.enums import (
     EntityKind,
     ExceptionStatus,
     ExposureType,
-    FindingStatus,
     RelationshipType,
     Severity,
     VexState,
@@ -33,8 +32,14 @@ from appsec_kg.domain.scoring import (
     PenaltyAccumulator,
     ScoreFactor,
     apply_capped_penalty,
+    finding_is_open_risk,
+    winning_vex_statement,
 )
 from appsec_kg.infrastructure.graph.networkx_graph import SecurityGraph
+from appsec_kg.observability import get_logger
+from appsec_kg.plugins import discover_scoring_rules
+
+_logger = get_logger("scoring")
 
 # Weights per rule. Tuned on the demo workspace so that Payments API (good
 # posture with a few critical items) outranks Admin Portal (missing SBOM,
@@ -98,7 +103,13 @@ def _group_keys(app, dimension, owners):  # noqa: ANN001
         if app.owner_id is None:
             return [(_UNASSIGNED, _UNASSIGNED)]
         owner = owners.get(app.owner_id)
-        return [(app.owner_id, owner.name if owner is not None else app.owner_id)]
+        if owner is None:
+            # A dangling owner_id used to be labelled with the raw id, inventing a team
+            # nobody can page in an ownership heatmap while the genuinely unowned bucket
+            # looked smaller than it is. Flag it instead. Ingest already reports the same
+            # class of problem for repositories as `repo-owner-unresolved`.
+            return [(app.owner_id, f"(unresolved: {app.owner_id})")]
+        return [(app.owner_id, owner.name)]
     # environment: an app may run in several, contributing to each
     if not app.environments:
         return [(_UNASSIGNED, _UNASSIGNED)]
@@ -155,6 +166,8 @@ class ScoringService:
 
     def __init__(self, *, now: datetime | None = None) -> None:
         self._now = (now or datetime.now(UTC)).astimezone(UTC)
+        # Scanned once here, not once per application scored.
+        self._plugins = discover_scoring_rules()
 
     def score_applications(self, graph: SecurityGraph) -> list[ApplicationScore]:
         results = [
@@ -197,18 +210,28 @@ class ScoringService:
     ) -> None:
         """Apply third-party scoring rules discovered via entry points.
 
-        Each plugin callable receives ``(graph, app, score)``; failures are
-        logged but never crash the orchestrator.
+        Each plugin callable receives ``(graph, app, score)``. A rule that raises is
+        logged (``scoring_plugin_failed``) and what it changed in the score's factors is
+        discarded, so it never crashes the orchestrator; ``score.plugins_applied`` lists
+        the rules that ran to completion.
         """
-        try:
-            from appsec_kg.plugins import discover_scoring_rules
-        except Exception:  # noqa: BLE001
-            return
-        for plugin in discover_scoring_rules():
+        for plugin in self._plugins:
+            positive = list(score.positive_factors)
+            negative = list(score.negative_factors)
             try:
                 plugin.obj(graph, app, score)
-            except Exception:  # noqa: BLE001 - isolate plugin failures
+            except Exception as exc:  # noqa: BLE001 - isolate plugin failures
+                score.positive_factors = positive
+                score.negative_factors = negative
+                _logger.warning(
+                    "scoring_plugin_failed",
+                    name=plugin.name,
+                    dist=plugin.dist,
+                    application_id=app.id,
+                    error=repr(exc),
+                )
                 continue
+            score.plugins_applied.append(plugin.name)
 
     # --- rules ---------------------------------------------------------
 
@@ -219,9 +242,10 @@ class ScoringService:
         high = PenaltyAccumulator()
         has_open_critical = False
         for finding in self._app_findings(graph, app):
-            if finding.finding_status is FindingStatus.RESOLVED:
-                continue
-            if self._has_active_exception(graph, finding.id):
+            # Any excepted finding is skipped, whatever its status; `false_positive` and
+            # `resolved` are skipped with or without one.
+            excepted = self.has_active_exception(graph, finding.id)
+            if excepted or not finding_is_open_risk(finding.finding_status, excepted=excepted):
                 continue
             if finding.severity is Severity.CRITICAL:
                 has_open_critical = True
@@ -288,7 +312,7 @@ class ScoringService:
                     if key in seen_deps:
                         continue
                     seen_deps.add(key)
-                    suppressed, stmt = self._is_vex_suppressed(graph, vuln.id)
+                    suppressed, stmt = self._is_vex_suppressed(graph, vuln.id, app, dep)
                     if suppressed and stmt is not None:
                         if vuln.id not in suppressed_seen:
                             suppressed_seen.add(vuln.id)
@@ -372,7 +396,7 @@ class ScoringService:
                         continue
                     if vuln.epss_score is None:
                         continue
-                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id)
+                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id, app, dep)
                     if suppressed:
                         continue
                     key = (dep.id, vuln.id)
@@ -443,7 +467,7 @@ class ScoringService:
                         continue
                     if not vuln.kev_listed or vuln.id in seen_vulns:
                         continue
-                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id)
+                    suppressed, _stmt = self._is_vex_suppressed(graph, vuln.id, app, dep)
                     if suppressed:
                         continue
                     seen_vulns.add(vuln.id)
@@ -651,37 +675,39 @@ class ScoringService:
         out.sort(key=lambda f: f.id)
         return out
 
-    def _winning_vex(self, graph: SecurityGraph, vuln_id: str) -> VexStatement | None:
-        """Return the latest VEX statement that targets this vulnerability, if any."""
-        winning: VexStatement | None = None
-        for edge in graph.incoming(vuln_id, RelationshipType.VEX_AFFECTS_VULNERABILITY):
-            stmt = graph.entity(edge.source_id)
-            if not isinstance(stmt, VexStatement):
-                continue
-            if winning is None or (stmt.issued_at, stmt.issuer) > (
-                winning.issued_at,
-                winning.issuer,
-            ):
-                winning = stmt
-        return winning
+    def _winning_vex(
+        self, graph: SecurityGraph, vuln_id: str, app: Application, dep: Dependency
+    ) -> VexStatement | None:
+        """Return the VEX statement on this vulnerability that decides ``dep`` in ``app``
+        (see :func:`winning_vex_statement`), if any."""
+        statements = [
+            stmt
+            for edge in graph.incoming(vuln_id, RelationshipType.VEX_AFFECTS_VULNERABILITY)
+            if isinstance(stmt := graph.entity(edge.source_id), VexStatement)
+        ]
+        if not statements:
+            return None
+        applications = graph.nodes_by_kind(EntityKind.APPLICATION)
+        application_refs = {a.id for a in applications} | {a.name for a in applications}
+        return winning_vex_statement(statements, app, dep, application_refs)
 
     def _is_vex_suppressed(
-        self, graph: SecurityGraph, vuln_id: str
+        self, graph: SecurityGraph, vuln_id: str, app: Application, dep: Dependency
     ) -> tuple[bool, VexStatement | None]:
-        stmt = self._winning_vex(graph, vuln_id)
+        stmt = self._winning_vex(graph, vuln_id, app, dep)
         if stmt is None:
             return False, None
         suppressed = stmt.state in (VexState.NOT_AFFECTED, VexState.FIXED)
         return suppressed, stmt
 
-    def _has_active_exception(self, graph: SecurityGraph, finding_id: str) -> bool:
+    def has_active_exception(self, graph: SecurityGraph, finding_id: str) -> bool:
+        """Whether an active, unexpired exception covers ``finding_id``.
+
+        Public because the gate's ``max_severity`` rule applies the same test.
+        """
         for edge in graph.incoming(finding_id, RelationshipType.EXCEPTION_COVERS_FINDING):
             exc = graph.entity(edge.source_id)
-            if (
-                isinstance(exc, ExceptionRecord)
-                and exc.exception_status is ExceptionStatus.ACTIVE
-                and (exc.expires_at is None or exc.expires_at > self._now)
-            ):
+            if isinstance(exc, ExceptionRecord) and exc.is_active_at(self._now):
                 return True
         return False
 

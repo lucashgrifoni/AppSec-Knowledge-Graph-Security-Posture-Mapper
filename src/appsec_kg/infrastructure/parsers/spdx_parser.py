@@ -16,7 +16,12 @@ from pathlib import Path
 from typing import Any
 
 from appsec_kg.domain.entities import Artifact, Dependency, Sbom
-from appsec_kg.infrastructure.parsers._common import ParseError, make_provenance
+from appsec_kg.infrastructure.parsers._common import (
+    ParseError,
+    load_json,
+    make_provenance,
+    parser_entrypoint,
+)
 
 
 @dataclass
@@ -53,6 +58,7 @@ def _detect_spdx_version(payload: dict[str, Any]) -> str:
     return "SPDX-2.3"
 
 
+@parser_entrypoint
 def parse_spdx(
     path: Path,
     *,
@@ -63,7 +69,7 @@ def parse_spdx(
     if not path.is_file():
         return SpdxResult()
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
     if not isinstance(payload, dict):
@@ -134,13 +140,17 @@ def parse_spdx(
             )
         )
 
+    # Keyed on the file, like the CycloneDX side: `documentNamespace` is not guaranteed
+    # unique across the documents a workspace collects, and the `f"spdx:{path.stem}"`
+    # fallback produced a doubled segment (`sbom:spdx:spdx:<stem>`).
     sbom = Sbom(
-        id=f"sbom:spdx:{doc_id}",
+        id=f"sbom:spdx:{path.name}",
         name=f"SBOM {name} (SPDX)",
         observed_at=ingested_at,
         sbom_format="spdx",
         spec_version=str(version),
         document_digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+        artifact_id=artifact.id if artifact is not None else None,
         component_count=len(dependencies),
         provenance=provenance,
     )

@@ -23,6 +23,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from appsec_kg.errors import ParseError
+from appsec_kg.infrastructure.parsers._common import (
+    load_json,
+    parser_entrypoint,
+    read_input_text,
+    short_repr,
+)
 
 _HEADER_DATE_RE = re.compile(r"score_date:([^,\s]+)")
 _CSV_REQUIRED_FIELDS = {"cve", "epss", "percentile"}
@@ -51,12 +57,14 @@ def _coerce_float(value: str, *, field: str, path: Path, row: int) -> float:
     try:
         number = float(value)
     except ValueError as exc:
-        raise ParseError(f"{path}: row {row}: field {field!r} is not numeric ({value!r})") from exc
+        raise ParseError(
+            f"{path}: row {row}: field {field!r} is not numeric ({short_repr(value)})"
+        ) from exc
     return number
 
 
 def _load_csv(path: Path) -> dict[str, EpssScore]:
-    text = path.read_text(encoding="utf-8")
+    text = read_input_text(path)
     if not text.strip():
         raise ParseError(f"{path}: empty EPSS snapshot")
 
@@ -74,9 +82,25 @@ def _load_csv(path: Path) -> dict[str, EpssScore]:
 
     body = "\n".join(lines[cursor:])
     reader = csv.DictReader(body.splitlines())
+    try:
+        return _read_csv_rows(path, reader, observed_at)
+    except csv.Error as exc:
+        # csv.Error (a field over the csv module's 131072-character limit) is not a
+        # ValueError, so the parser_entrypoint conversion does not see it. The underlying
+        # csv reader's line_num counts the failing line too (DictReader's lags one row);
+        # it starts at the header, after the lines skipped above.
+        raise ParseError(
+            f"{path}: line {cursor + reader.reader.line_num}: invalid CSV: {exc}"
+        ) from exc
+
+
+def _read_csv_rows(
+    path: Path, reader: csv.DictReader[str], observed_at: datetime
+) -> dict[str, EpssScore]:
     if not reader.fieldnames or not _CSV_REQUIRED_FIELDS.issubset(set(reader.fieldnames)):
         raise ParseError(
-            f"{path}: EPSS CSV header must include cve,epss,percentile; got {reader.fieldnames}"
+            f"{path}: EPSS CSV header must include cve,epss,percentile; "
+            f"got {short_repr(reader.fieldnames)}"
         )
 
     scores: dict[str, EpssScore] = {}
@@ -97,7 +121,7 @@ def _load_csv(path: Path) -> dict[str, EpssScore]:
 
 def _load_json(path: Path) -> dict[str, EpssScore]:
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
 
@@ -130,6 +154,7 @@ def _load_json(path: Path) -> dict[str, EpssScore]:
     return scores
 
 
+@parser_entrypoint
 def load_epss_feed(path: Path) -> dict[str, EpssScore]:
     """Return a ``{CVE-ID: EpssScore}`` map from an EPSS CSV or JSON snapshot."""
     if not path.is_file():

@@ -10,13 +10,17 @@ from appsec_kg.domain.entities import Application, Owner, Repository, Service
 from appsec_kg.domain.enums import Criticality, Environment, ExposureType
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
+    input_errors_as_parse_error,
     load_yaml,
     make_provenance,
     parse_datetime,
     parse_optional_datetime,
+    parser_entrypoint,
+    short_repr,
 )
 
 
+@parser_entrypoint
 def parse_owners(
     path: Path,
     *,
@@ -32,7 +36,7 @@ def parse_owners(
     for idx, entry in enumerate(entries):
         if not isinstance(entry, dict):
             raise ParseError(f"{path}: owners[{idx}] must be a mapping")
-        try:
+        with input_errors_as_parse_error(path, f"owners[{idx}]"):
             owner = Owner(
                 id=entry["id"],
                 name=entry["name"],
@@ -43,10 +47,6 @@ def parse_owners(
                 contact=entry.get("contact"),
                 provenance=provenance,
             )
-        except KeyError as exc:
-            raise ParseError(
-                f"{path}: owners[{idx}] missing required field {exc.args[0]!r}"
-            ) from exc
         owners.append(owner)
     return owners
 
@@ -59,10 +59,11 @@ def _as_enum(value: Any, enum_cls: type, field_name: str, path: Path):
     except ValueError as exc:
         allowed = ", ".join(m.value for m in enum_cls)
         raise ParseError(
-            f"{path}: field {field_name!r} has invalid value {value!r}. Allowed: {allowed}"
+            f"{path}: field {field_name!r} has invalid value {short_repr(value)}. Allowed: {allowed}"
         ) from exc
 
 
+@parser_entrypoint
 def parse_applications(
     path: Path,
     *,
@@ -80,7 +81,7 @@ def parse_applications(
     for idx, entry in enumerate(entries):
         if not isinstance(entry, dict):
             raise ParseError(f"{path}: applications[{idx}] must be a mapping")
-        try:
+        with input_errors_as_parse_error(path, f"applications[{idx}]"):
             criticality = _as_enum(
                 entry.get("criticality", "medium"), Criticality, "criticality", path
             )
@@ -102,14 +103,11 @@ def parse_applications(
                 exposure=exposure,
                 provenance=provenance,
             )
-        except KeyError as exc:
-            raise ParseError(
-                f"{path}: applications[{idx}] missing required field {exc.args[0]!r}"
-            ) from exc
         apps.append(app)
     return apps
 
 
+@parser_entrypoint
 def parse_repositories(
     path: Path,
     *,
@@ -127,7 +125,7 @@ def parse_repositories(
     for idx, entry in enumerate(entries):
         if not isinstance(entry, dict):
             raise ParseError(f"{path}: repositories[{idx}] must be a mapping")
-        try:
+        with input_errors_as_parse_error(path, f"repositories[{idx}]"):
             repo = Repository(
                 id=entry["id"],
                 name=entry["name"],
@@ -140,14 +138,11 @@ def parse_repositories(
                 application_id=entry.get("application_id"),
                 provenance=provenance,
             )
-        except KeyError as exc:
-            raise ParseError(
-                f"{path}: repositories[{idx}] missing required field {exc.args[0]!r}"
-            ) from exc
         repos.append(repo)
     return repos
 
 
+@parser_entrypoint
 def parse_services(
     path: Path,
     *,
@@ -165,7 +160,7 @@ def parse_services(
     for idx, entry in enumerate(entries):
         if not isinstance(entry, dict):
             raise ParseError(f"{path}: services[{idx}] must be a mapping")
-        try:
+        with input_errors_as_parse_error(path, f"services[{idx}]"):
             exposure = _as_enum(entry.get("exposure", "internal"), ExposureType, "exposure", path)
             env = _as_enum(entry.get("environment", "production"), Environment, "environment", path)
             service = Service(
@@ -179,10 +174,6 @@ def parse_services(
                 environment=env,
                 provenance=provenance,
             )
-        except KeyError as exc:
-            raise ParseError(
-                f"{path}: services[{idx}] missing required field {exc.args[0]!r}"
-            ) from exc
         services.append(service)
     # silence unused helper warning: parse_optional_datetime is exported for symmetry.
     _ = parse_optional_datetime

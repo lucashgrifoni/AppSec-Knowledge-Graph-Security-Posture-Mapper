@@ -175,6 +175,19 @@
       "title": "Observed At",
       "type": "string"
     },
+    "product_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Product the statement's document is about (CycloneDX VEX: the `application_id` entry of `metadata.properties`, else `metadata.component` `bom-ref`, else its `name`). Matched against an application's id or name.",
+      "title": "Product Id"
+    },
     "provenance": {
       "$ref": "#/$defs/Provenance"
     },

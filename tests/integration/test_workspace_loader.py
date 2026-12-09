@@ -63,3 +63,59 @@ def test_loader_runs_are_deterministic() -> None:
     bundle2 = loader2.load(_layout())
     assert sorted(a.id for a in bundle1.applications) == sorted(a.id for a in bundle2.applications)
     assert sorted(f.id for f in bundle1.findings) == sorted(f.id for f in bundle2.findings)
+
+
+def _issues(bundle, code: str) -> list:  # noqa: ANN001
+    return [issue for issue in bundle.issues if issue.code == code]
+
+
+def test_loader_warns_when_applications_yaml_is_missing(tmp_path: Path) -> None:
+    """No application means nothing is scored and two gate rules have nothing to measure."""
+    empty = tmp_path / "empty-ws"
+    empty.mkdir()
+
+    bundle = WorkspaceLoader().load(WorkspaceLayout(root=empty))
+
+    missing = [i for i in _issues(bundle, "missing-file") if "applications.yaml" in i.message]
+    assert len(missing) == 1
+    assert missing[0].level == "warning"
+    assert missing[0].source_path == "catalog/applications.yaml"
+
+
+def test_loader_warns_when_no_findings_source_is_present(tmp_path: Path) -> None:
+    """A CI job whose findings artifact never downloaded must not look like a clean scan."""
+    workspace = tmp_path / "ws"
+    (workspace / "catalog").mkdir(parents=True)
+    (workspace / "catalog" / "applications.yaml").write_text(
+        'applications:\n  - id: app:a\n    name: A\n    observed_at: "2026-04-01T00:00:00Z"\n',
+        encoding="utf-8",
+    )
+
+    bundle = WorkspaceLoader().load(WorkspaceLayout(root=workspace))
+
+    warnings = _issues(bundle, "no-findings-sources")
+    assert len(warnings) == 1
+    assert warnings[0].level == "warning"
+    assert warnings[0].source_path == "findings"
+    assert not [i for i in _issues(bundle, "missing-file") if "applications.yaml" in i.message]
+
+
+def test_a_findings_source_with_no_results_is_not_a_missing_source(tmp_path: Path) -> None:
+    """A SARIF file that reports nothing is a clean scan, not an absent one."""
+    workspace = tmp_path / "ws"
+    (workspace / "findings").mkdir(parents=True)
+    (workspace / "findings" / "semgrep.sarif").write_text(
+        '{"version": "2.1.0", "runs": []}', encoding="utf-8"
+    )
+
+    bundle = WorkspaceLoader().load(WorkspaceLayout(root=workspace))
+
+    assert bundle.findings == []
+    assert _issues(bundle, "no-findings-sources") == []
+
+
+def test_loader_raises_neither_warning_on_the_demo_workspace() -> None:
+    bundle = WorkspaceLoader().load(_layout())
+
+    assert _issues(bundle, "no-findings-sources") == []
+    assert not [i for i in _issues(bundle, "missing-file") if "applications.yaml" in i.message]

@@ -1,0 +1,21 @@
+[
+  {
+    "Description": "Generic API Key",
+    "StartLine": 12,
+    "EndLine": 12,
+    "StartColumn": 5,
+    "EndColumn": 45,
+    "Match": "REDACTED",
+    "Secret": "REDACTED",
+    "File": "src/config/analytics.js",
+    "Commit": "0000000000000000000000000000000000000001",
+    "Entropy": 4.2,
+    "Author": "Demo Developer",
+    "Email": "dev@example.invalid",
+    "Date": "2026-04-10T10:00:00Z",
+    "Message": "add analytics config",
+    "Tags": [],
+    "RuleID": "generic-api-key",
+    "Fingerprint": "0000000000000000000000000000000000000001:src/config/analytics.js:generic-api-key:12"
+  }
+]

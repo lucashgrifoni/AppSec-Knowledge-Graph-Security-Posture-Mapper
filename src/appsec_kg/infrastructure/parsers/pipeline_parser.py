@@ -8,13 +8,17 @@ from pathlib import Path
 from appsec_kg.domain.entities import Pipeline
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
+    input_errors_as_parse_error,
     load_yaml,
     make_provenance,
+    parse_bool,
     parse_datetime,
     parse_optional_datetime,
+    parser_entrypoint,
 )
 
 
+@parser_entrypoint
 def parse_pipelines(
     path: Path,
     *,
@@ -30,7 +34,7 @@ def parse_pipelines(
     for idx, entry in enumerate(entries):
         if not isinstance(entry, dict):
             raise ParseError(f"{path}: pipelines[{idx}] must be a mapping")
-        try:
+        with input_errors_as_parse_error(path, f"pipelines[{idx}]"):
             pipeline = Pipeline(
                 id=entry["id"],
                 name=entry["name"],
@@ -39,15 +43,15 @@ def parse_pipelines(
                 labels=dict(entry.get("labels") or {}),
                 repository_id=entry["repository_id"],
                 platform=entry["platform"],
-                has_sbom=bool(entry.get("has_sbom", False)),
-                has_code_scanning=bool(entry.get("has_code_scanning", False)),
-                has_secret_scanning=bool(entry.get("has_secret_scanning", False)),
+                has_sbom=parse_bool(entry, "has_sbom", False, path, f"pipelines[{idx}]"),
+                has_code_scanning=parse_bool(
+                    entry, "has_code_scanning", False, path, f"pipelines[{idx}]"
+                ),
+                has_secret_scanning=parse_bool(
+                    entry, "has_secret_scanning", False, path, f"pipelines[{idx}]"
+                ),
                 last_run_at=parse_optional_datetime(entry.get("last_run_at"), "last_run_at", path),
                 provenance=provenance,
             )
-        except KeyError as exc:
-            raise ParseError(
-                f"{path}: pipelines[{idx}] missing required field {exc.args[0]!r}"
-            ) from exc
         pipelines.append(pipeline)
     return pipelines

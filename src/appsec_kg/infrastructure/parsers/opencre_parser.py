@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from appsec_kg.errors import ParseError
+from appsec_kg.infrastructure.parsers._common import load_json, parser_entrypoint
 
 
 @dataclass(frozen=True)
@@ -41,12 +42,13 @@ class OpenCREEntry:
     frameworks: dict[str, list[str]] = field(default_factory=dict)
 
 
+@parser_entrypoint
 def load_opencre_cache(path: Path) -> dict[str, OpenCREEntry]:
     """Return ``{cre_id: OpenCREEntry}`` from a local OpenCRE snapshot."""
     if not path.is_file():
         raise ParseError(f"OpenCRE cache not found: {path}")
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
     if not isinstance(payload, dict):

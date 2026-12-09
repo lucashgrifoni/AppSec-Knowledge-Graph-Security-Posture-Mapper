@@ -9,8 +9,55 @@ order.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from appsec_kg.domain.enums import FindingStatus
+
+if TYPE_CHECKING:
+    from appsec_kg.domain.entities import Application, Dependency, VexStatement
+
+# Statuses that say the finding is not a risk at all, with or without an exception.
+_NOT_A_RISK: frozenset[FindingStatus] = frozenset(
+    {FindingStatus.RESOLVED, FindingStatus.FALSE_POSITIVE}
+)
+
+
+def finding_is_open_risk(status: FindingStatus, *, excepted: bool) -> bool:
+    """Whether a finding in ``status`` still counts as risk in the score, queries and gate.
+
+    ``resolved`` and ``false_positive`` never do. ``accepted_risk`` does until an active,
+    unexpired exception covers the finding (``excepted``): the status alone is a claim
+    anyone producing the scan can make, the exception is the recorded decision. Every
+    other status does. ``SCR-001`` / ``SCR-002`` also skip an excepted finding in any
+    status; the risk queries list one unless it is ``accepted_risk``.
+    """
+    if status in _NOT_A_RISK:
+        return False
+    return not (status is FindingStatus.ACCEPTED_RISK and excepted)
+
+
+def winning_vex_statement(
+    statements: Iterable[VexStatement],
+    app: Application,
+    dep: Dependency,
+    application_refs: Collection[str],
+) -> VexStatement | None:
+    """The statement that decides a vulnerability of ``dep`` in ``app``, if any.
+
+    Among ``statements`` (those on the vulnerability) that apply to ``dep`` in ``app``
+    (:meth:`VexStatement.applies_to`), the latest ``issued_at`` wins, ties broken by
+    ``issuer``. ``application_refs`` holds the id and name of every catalogued application.
+    The score and the ``vex-suppressed-vulnerabilities`` query both decide with it.
+    """
+    winning: VexStatement | None = None
+    for stmt in statements:
+        if not stmt.applies_to(app, dep, application_refs):
+            continue
+        if winning is None or (stmt.issued_at, stmt.issuer) > (winning.issued_at, winning.issuer):
+            winning = stmt
+    return winning
 
 
 @dataclass(frozen=True)
@@ -35,6 +82,8 @@ class ApplicationScore:
     bonus_cap: int
     positive_factors: list[ScoreFactor] = field(default_factory=list)
     negative_factors: list[ScoreFactor] = field(default_factory=list)
+    # Names of the third-party scoring rules (entry points) that ran on this score.
+    plugins_applied: list[str] = field(default_factory=list)
 
     def raw_positive(self) -> int:
         return sum(f.impact for f in self.positive_factors)
@@ -95,6 +144,7 @@ class ApplicationScore:
                 }
                 for f in self.negative_factors
             ],
+            "plugins_applied": list(self.plugins_applied),
         }
 
 
@@ -119,6 +169,9 @@ class GroupedScore:
     def to_dict(self) -> dict[str, Any]:
         return {
             "dimension": self.dimension,
+            # `group` is a display name: not unique (two owners can share a name) and not
+            # stable across renames. `group_key` is the id downstream consumers join on.
+            "group_key": self.group_key,
             "group": self.group_label,
             "app_count": self.app_count,
             "worst_grade": self.worst_grade,

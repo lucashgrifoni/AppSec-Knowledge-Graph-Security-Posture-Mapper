@@ -1,0 +1,28 @@
+[
+  {
+    "number": 7,
+    "state": "open",
+    "dependency": {
+      "package": { "ecosystem": "pip", "name": "pyyaml-compat" },
+      "manifest_path": "requirements.txt",
+      "scope": "runtime"
+    },
+    "security_advisory": {
+      "ghsa_id": "GHSA-2c4m-q9x2-7vwp",
+      "cve_id": "CVE-2026-90003",
+      "summary": "Synthetic unsafe load in pyyaml-compat",
+      "description": "Synthetic advisory for the scanner-linking test fixture.",
+      "severity": "high",
+      "identifiers": [
+        { "type": "GHSA", "value": "GHSA-2c4m-q9x2-7vwp" },
+        { "type": "CVE", "value": "CVE-2026-90003" }
+      ],
+      "cvss": {
+        "score": 7.8,
+        "vector_string": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H"
+      },
+      "published_at": "2026-02-01T00:00:00Z"
+    },
+    "created_at": "2026-04-01T00:00:00Z"
+  }
+]

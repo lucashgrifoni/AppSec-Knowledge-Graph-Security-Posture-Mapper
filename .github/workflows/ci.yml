@@ -6,26 +6,33 @@ on:
   push:
     branches: [main]
 
+# No step here writes to pull requests. Granting it handed a PR-writable GITHUB_TOKEN to
+# every step, including `pip install -e ".[dev]"`, which executes third-party setup code.
 permissions:
   contents: read
-  pull-requests: write
+
+# A newer push to the same branch or pull request makes the older run moot.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     name: Test (py${{ matrix.python }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.12", "3.13"]
+        python: ["3.12", "3.13", "3.14"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Set up Python ${{ matrix.python }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -58,6 +65,16 @@ jobs:
           appsec-kg score ./build/graph.json --by application --format markdown --out ./build/score.md
           appsec-kg report ./build/graph.json --format markdown --out ./build/report.md
           appsec-kg export ./build/graph.json --format csv --out ./build/csv
+          appsec-kg explain ./build/graph.json app:payments-api > /dev/null
+          appsec-kg badge ./build/graph.json --out ./build/badge.svg
+          appsec-kg diff ./build/graph.json ./build/graph.json --fail-on regressions
+          # The demo workspace violates its demo policy on purpose: anything but exit 1
+          # (evaluated and violated) means the gate contract broke.
+          set +e
+          appsec-kg gate ./build/graph.json --policy ./examples/gate.demo.yaml --sarif-out ./build/gate.sarif
+          rc=$?
+          set -e
+          test "$rc" -eq 1
 
       - name: Upload coverage
         if: matrix.python == '3.12'
@@ -74,3 +91,91 @@ jobs:
           name: appsec-kg-demo-artifacts
           path: build/
           retention-days: 7
+
+  # Windows is a documented first-class install target and has failure modes Linux
+  # cannot reproduce - text-mode newline translation corrupting CSV terminators being
+  # the one that already shipped. Only install + tests run here; lint, schema drift and
+  # the smoke flow are OS-independent and stay on the Linux job.
+  test-windows:
+    name: Test (windows, py3.12)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # bash stops on the first failing command; pwsh only checks the last one
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Tests
+        run: python -m pytest --cov=appsec_kg --cov-fail-under=80
+
+  # pyproject.toml promises the minimum versions below for the direct runtime
+  # dependencies. Nothing else installs them, so a floor that no longer works (typer
+  # 0.12 against the current click did) goes unnoticed until a user with older
+  # packages hits it. Transitive dependencies such as click resolve to their latest
+  # compatible release, so this tests the declared floors, not every oldest version.
+  test-min-deps:
+    name: Test (minimum dependency versions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install at the declared floors
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" \
+            "typer==0.16.0" "pydantic==2.6.0" "pyyaml==6.0.1" \
+            "networkx==3.2" "rich==13.7.0" "structlog==24.1.0"
+
+      - name: Tests
+        run: python -m pytest -q
+
+  # A known vulnerability in anything installed here (the package's runtime and dev
+  # dependencies, plus pip and pip-audit itself) fails the build. appsec-kg itself is
+  # not on PyPI, so pip-audit reports it as skipped.
+  dependency-audit:
+    name: Dependency audit (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]" "pip-audit==2.10.1"
+
+      - name: Audit installed packages
+        run: python -m pip_audit

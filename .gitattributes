@@ -1,0 +1,10 @@
+# The repository stores LF everywhere; ruff formats with line-ending = "lf".
+# Without this, core.autocrlf on Windows checks files out with CRLF.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.whl binary

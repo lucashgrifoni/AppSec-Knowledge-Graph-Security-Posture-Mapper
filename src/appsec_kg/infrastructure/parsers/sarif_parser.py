@@ -12,7 +12,9 @@ from appsec_kg.domain.enums import FindingStatus, Severity
 from appsec_kg.infrastructure.parsers._common import (
     ParseError,
     compute_finding_fingerprint,
+    load_json,
     make_provenance,
+    parser_entrypoint,
 )
 
 # Mapping of SARIF `level` to severity when `security-severity` (CVSS) is absent.
@@ -38,6 +40,15 @@ def _severity_from_cvss(score: float | None, level: str | None) -> Severity:
     return _LEVEL_FALLBACK.get((level or "").lower(), Severity.MEDIUM)
 
 
+def _optional_object(value: Any, path: Path, where: str) -> dict[str, Any]:
+    """A SARIF object that may be absent (``{}``); present with another type is malformed."""
+    if not value:
+        return {}
+    if not isinstance(value, dict):
+        raise ParseError(f"{path}: {where} must be a mapping, got {type(value).__name__}")
+    return value
+
+
 def _resolve_status(result: dict[str, Any]) -> FindingStatus:
     status_hint = (result.get("properties") or {}).get("status")
     kind = result.get("kind")
@@ -51,6 +62,7 @@ def _resolve_status(result: dict[str, Any]) -> FindingStatus:
     return FindingStatus.OPEN
 
 
+@parser_entrypoint
 def parse_sarif(
     path: Path,
     *,
@@ -60,9 +72,11 @@ def parse_sarif(
     if not path.is_file():
         return []
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = load_json(path)
     except json.JSONDecodeError as exc:
         raise ParseError(f"{path}: invalid JSON: {exc}") from exc
+    if not isinstance(document, dict):
+        raise ParseError(f"{path}: SARIF root must be a JSON object, got {type(document).__name__}")
 
     runs = document.get("runs") or []
     if not isinstance(runs, list):
@@ -72,6 +86,8 @@ def parse_sarif(
     findings: list[Finding] = []
 
     for run_idx, run in enumerate(runs):
+        if not isinstance(run, dict):
+            raise ParseError(f"{path}: runs[{run_idx}] must be a mapping")
         driver = (run.get("tool") or {}).get("driver") or {}
         tool_name = driver.get("name") or "unknown"
         rules_index = {
@@ -103,9 +119,12 @@ def parse_sarif(
             locations = result.get("locations") or []
             location_str = None
             if locations and isinstance(locations[0], dict):
-                physical = locations[0].get("physicalLocation") or {}
-                artifact = physical.get("artifactLocation") or {}
-                region = physical.get("region") or {}
+                where = f"runs[{run_idx}].results[{res_idx}].locations[0].physicalLocation"
+                physical = _optional_object(locations[0].get("physicalLocation"), path, where)
+                artifact = _optional_object(
+                    physical.get("artifactLocation"), path, f"{where}.artifactLocation"
+                )
+                region = _optional_object(physical.get("region"), path, f"{where}.region")
                 uri = artifact.get("uri")
                 line = region.get("startLine")
                 if uri and line:

@@ -30,6 +30,11 @@ pip-wheel-metadata/
 reports/
 graph.json
 *.log
+# `appsec-kg badge` defaults to ./badge.svg, so running it from the repo root
+# drops a generated file here.
+badge.svg
+# Hypothesis example database written by the property tests
+.hypothesis/
 
 # Editor / OS
 .vscode/
@@ -41,9 +46,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-
-# Personal scratch files not related to the project
-seção do gitpage do meu perfil.txt
 
 # Local OpenWiki integration and generated scheduling scaffold
 /.agents/skills/openwiki/
