@@ -29,8 +29,9 @@ jobs:
 
       - name: Install the package into a clean virtualenv
         run: |
-          python -m venv /tmp/runtime
-          /tmp/runtime/bin/python -m pip install .
+          # --without-pip keeps pip itself out of the virtualenv, and so out of the SBOM.
+          python -m venv --without-pip /tmp/runtime
+          python -m pip --python /tmp/runtime/bin/python install .
 
       - name: Generate CycloneDX SBOM from that virtualenv
         run: |
