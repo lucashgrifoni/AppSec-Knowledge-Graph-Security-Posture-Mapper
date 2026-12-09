@@ -379,11 +379,24 @@ def test_diff_vulnerability_epss_change(
         assert "EPSS rose" in entry.summary
 
 
-def test_diff_epss_bands_use_the_scoring_thresholds() -> None:
-    from appsec_kg.application import diff_service, scoring_service
+def test_diff_epss_bands_follow_the_configured_scoring_thresholds(tmp_path: Path) -> None:
+    from appsec_kg.application.scoring_service import ScoringService
+    from appsec_kg.domain.config import EpssThresholds, ScoringConfig
 
-    assert diff_service._EPSS_HIGH_THRESHOLD is scoring_service._EPSS_HIGH_THRESHOLD
-    assert diff_service._EPSS_MEDIUM_THRESHOLD is scoring_service._EPSS_MEDIUM_THRESHOLD
+    base, head = _pair(
+        tmp_path,
+        _set("vulnerability", _VULN, **_epss(0.1)),
+        _set("vulnerability", _VULN, **_epss(0.2)),
+    )
+    # 0.1 -> 0.2 stays below the default 0.3 band, so it is not a regression...
+    assert _changed_entry(DiffService().diff(base, head), _VULN).severity == "info"
+    # ...but crosses a configured medium threshold of 0.15.
+    config = ScoringConfig(epss_thresholds=EpssThresholds(high=0.7, medium=0.15))
+    entry = _changed_entry(
+        DiffService(scoring=ScoringService(config=config)).diff(base, head), _VULN
+    )
+    assert entry.severity == "regression"
+    assert "0.15" in entry.summary
 
 
 def test_diff_kev_and_epss_on_one_vulnerability_keeps_the_worst_severity(tmp_path: Path) -> None:

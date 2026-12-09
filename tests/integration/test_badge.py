@@ -69,7 +69,9 @@ def test_badge_shows_the_worst_application_grade(demo_graph: SecurityGraph) -> N
 def test_badge_colour_follows_the_grade(
     grade: str, score: int, demo_graph: SecurityGraph, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(badge_exporter, "_compute_overall_grade", lambda _graph: (grade, score))
+    monkeypatch.setattr(
+        badge_exporter, "_compute_overall_grade", lambda _graph, _scoring=None: (grade, score)
+    )
 
     _, _, _, text, fill = _parts(render_posture_badge(demo_graph))
 

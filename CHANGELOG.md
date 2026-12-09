@@ -5,9 +5,16 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 ## [Unreleased]
 
 ### Added
+- **The scoring model is configurable.** The global `--config <file>` option loads an `appsec-kg.config.yaml` whose weights, caps, bonuses, EPSS thresholds and required control families replace the built-in values in `score`, `report`, `export`, `badge`, `explain`, `gate` and `diff`. The schema existed since 0.3.0 but nothing applied it; the built-in values now live in one place, the defaults of `ScoringConfig`, and `ScoringService(config=...)` accepts one. Without `--config` every score and output is byte-identical to 0.5.0. A missing, malformed or out-of-range file is a `CONFIG_ERROR` (exit 2). Documented under *Tuning the weights* in `docs/SCORING_MODEL.md`.
 - Security CI/CD workflow from the project's standard template: Semgrep, Trivy (vulnerabilities, misconfigurations, secrets), KICS, Gitleaks, Dependency Review, actionlint and a source SBOM, with every action pinned to a commit SHA. Snyk runs only when enabled with a repository variable and token.
 - OpenSSF Scorecard workflow.
 - OpenWiki repository guide with source references, local setup instructions, and documented boundaries for ingestion, queries, and posture scoring.
+
+### Changed
+- The config schema now refuses EPSS thresholds with `medium` above `high`, and a `required_control_families` mapping that does not list exactly the four criticalities.
+- `load_config()` reads the file with the protections of workspace input (64 MiB cap, UTF-8, YAML aliases refused) and reports one readable `field: message` per problem instead of pydantic's raw error list.
+- `diff` reads its EPSS regression bands from the scorer's thresholds instead of importing them as module constants. The private `_PENALTY_*`, `_CAP_*`, `_BONUS_*` and `_EPSS_*` constants of `scoring_service` are gone; use `ScoringConfig`.
+- The badge, CSV and HTML exporters accept an optional `scoring=` service so they score with the same configuration as the command that calls them.
 
 ## [0.5.0] - 2026-12-09
 

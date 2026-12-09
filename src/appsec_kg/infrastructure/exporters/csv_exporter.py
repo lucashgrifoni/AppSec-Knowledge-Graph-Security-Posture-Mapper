@@ -38,7 +38,9 @@ def _fmt(value: Any) -> str:
     return str(value)
 
 
-def export_csv_bundle(graph: SecurityGraph, output_dir: Path) -> list[Path]:
+def export_csv_bundle(
+    graph: SecurityGraph, output_dir: Path, *, scoring: ScoringService | None = None
+) -> list[Path]:
     """Produce every CSV export under ``output_dir``. Returns the list of paths."""
     paths: list[Path] = []
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -184,7 +186,7 @@ def export_csv_bundle(graph: SecurityGraph, output_dir: Path) -> list[Path]:
 
     # scores
     score_rows = []
-    for score in ScoringService().score_applications(graph):
+    for score in (scoring or ScoringService()).score_applications(graph):
         score_rows.append(
             {
                 "application_id": score.application_id,

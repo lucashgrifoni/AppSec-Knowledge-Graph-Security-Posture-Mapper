@@ -9,11 +9,11 @@
       "completedRunId": "12243658-3cc2-439a-9b46-f16a5d066083"
     },
     "/openwiki/concepts/posture-scoring.md": {
-      "pageVersion": "sha256:0015b81b63175df2759c0b95594585a7a647eb97d228a8d526f58e1bc186d5a7",
+      "gitHead": "da11dfb6706ec0604c964c995ed3dbd546e20666",
+      "sourceFingerprint": "sha256:d41f5d0a6ef19abe22802057810d8fd7cc66b7188034de7841bbd3881d8a9534",
+      "pageVersion": "sha256:03fdc24cce5c800e95eada7c08fc2235e8390d6ceb84bec78d71c61a31fe2756",
       "completedBy": "codex",
-      "completedRunId": "28b8f4cd-eb8d-428b-80c9-e637cbf5acda",
-      "gitHead": "4ba16c8d951b8a5a61e8415be784d373e98b12de",
-      "sourceFingerprint": "sha256:7810589945e317e42594a8aac10ee6311e9ed5f7597a21f16b9a363daf74a12e"
+      "completedRunId": "335f6edb-bb14-47c1-840e-8b2f406e1ae4"
     },
     "/openwiki/quickstart.md": {
       "gitHead": "f48578690c5bdfa717293544c825b8363ec79dc5",
@@ -23,11 +23,11 @@
       "completedRunId": "12243658-3cc2-439a-9b46-f16a5d066083"
     },
     "/openwiki/workflows/queries-and-gates.md": {
-      "pageVersion": "sha256:b2b29751e69e4935f60a9d9e13926fb3b7c6e97ab1068d89337d913ca2162cb4",
+      "gitHead": "da11dfb6706ec0604c964c995ed3dbd546e20666",
+      "sourceFingerprint": "sha256:d41f5d0a6ef19abe22802057810d8fd7cc66b7188034de7841bbd3881d8a9534",
+      "pageVersion": "sha256:83b813606354685fe40a8938f0018c5809d474c4b7d37bf2b676e73a25417efb",
       "completedBy": "codex",
-      "completedRunId": "28b8f4cd-eb8d-428b-80c9-e637cbf5acda",
-      "gitHead": "4ba16c8d951b8a5a61e8415be784d373e98b12de",
-      "sourceFingerprint": "sha256:7810589945e317e42594a8aac10ee6311e9ed5f7597a21f16b9a363daf74a12e"
+      "completedRunId": "335f6edb-bb14-47c1-840e-8b2f406e1ae4"
     }
   }
 }

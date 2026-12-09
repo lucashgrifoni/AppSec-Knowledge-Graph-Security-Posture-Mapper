@@ -149,9 +149,9 @@ def _render_query_section(graph: SecurityGraph) -> str:
     return "\n".join(parts)
 
 
-def render_html_report(graph: SecurityGraph) -> str:
+def render_html_report(graph: SecurityGraph, *, scoring: ScoringService | None = None) -> str:
     """Render a self-contained HTML posture report."""
-    scoring = ScoringService()
+    scoring = scoring or ScoringService()
     scores = scoring.score_applications(graph)
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 

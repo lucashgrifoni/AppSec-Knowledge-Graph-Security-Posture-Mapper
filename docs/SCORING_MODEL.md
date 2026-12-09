@@ -119,7 +119,37 @@ Third-party scoring rules registered under the `appsec_kg.scoring_rules` entry-p
 
 ## Tuning the weights
 
-The defaults are hardcoded in `src/appsec_kg/application/scoring_service.py` (`_PENALTY_*`, `_CAP_*`, `_BONUS_*`, `_EPSS_*`, `_PENALTY_KEV_*`). A configuration schema and loader (`domain/config.py::AppSecKgConfig`, `load_config`) are defined and validated, but **applying them to override these weights at runtime is not yet wired into the scorer** - it is tracked as backlog (see [`docs/ROADMAP.md`](ROADMAP.md)). Today the hardcoded defaults always apply.
+Every weight, cap, bonus, EPSS threshold and required control family in the tables above can be overridden with a YAML file passed through the global `--config` option:
+
+```bash
+appsec-kg --config ./appsec-kg.config.yaml score ./build/graph.json
+```
+
+```yaml
+version: "1.0"
+scoring:
+  base: 100
+  weights:
+    penalty_critical_finding: -25   # penalties are <= 0
+  caps:
+    cap_critical_findings: -50      # caps are <= 0
+  bonuses:
+    bonus_cap: 10                   # bonuses are >= 0
+  epss_thresholds:
+    high: 0.8                       # medium must not be above high
+    medium: 0.4
+  required_control_families:        # must list all four criticalities
+    tier_zero: [SAST, SCA, Secrets, ThreatModel]
+    high: [SAST, SCA, Secrets, ThreatModel]
+    medium: [SAST, SCA]
+    low: [SAST]
+```
+
+Any key left out keeps its default, and the defaults are the model described on this page: without `--config`, or with a file that sets nothing, every score and every output is unchanged. The schema is `appsec_kg.domain.config.AppSecKgConfig` (unknown keys are refused). The option applies to every command that computes a score: `score`, `report`, `export`, `badge`, `explain`, `gate` and `diff` (both sides of a diff are scored with the same file, and its EPSS regression bands use the configured thresholds).
+
+A config path that does not exist, invalid YAML, a YAML alias, or a value outside its range is a `CONFIG_ERROR` (exit 2), never a silent fallback to the defaults. The file is read with the same limits as workspace input.
+
+The queries `control-coverage` and `coverage-by-team` still measure coverage against the built-in required families, not the configured ones.
 
 ## Demo workspace scores
 

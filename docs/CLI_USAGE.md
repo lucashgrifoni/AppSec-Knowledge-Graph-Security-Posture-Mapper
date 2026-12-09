@@ -15,6 +15,7 @@ These apply to every subcommand and live on the root callback:
 | `--version` | - | Print the installed version and exit. |
 | `--log-format` | `auto` | `auto` (console on TTY, JSON when piped), `console`, or `json`. |
 | `--log-level` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
+| `--config` | - | `appsec-kg.config.yaml` overriding the scoring weights, caps, bonuses, EPSS thresholds and required control families. Applies to `score`, `report`, `export`, `badge`, `explain`, `gate` and `diff`. See [`SCORING_MODEL.md`](SCORING_MODEL.md#tuning-the-weights). A missing or invalid file exits 2 (`CONFIG_ERROR`). |
 
 Logs are emitted to `stderr` via `structlog`; the CLI's primary output stays on `stdout` so CI pipelines can pipe one without the other.
 
@@ -383,7 +384,7 @@ Every file a command writes goes through the same checks: `--out` of any command
 | --- | --- |
 | 0 | success |
 | 1 | validation error / gate violation / regression detected |
-| 2 | parse/workspace/configuration error (missing or malformed graph, invalid YAML, unknown query, unknown entity id, bad `--out` or `--sarif-out` target, an output file that cannot be written, missing or invalid gate policy) |
+| 2 | parse/workspace/configuration error (missing or malformed graph, invalid YAML, unknown query, unknown entity id, bad `--out` or `--sarif-out` target, an output file that cannot be written, missing or invalid gate policy, missing or invalid `--config` file) |
 | 3 | the gate ran but could not evaluate the policy (empty graph, a policy with no rules, a `min_score` / `policy_coverage_min` rule on a graph with no application, or a `max_severity` rule on a graph ingested with no findings file) |
 
 The 1-vs-3 split on `gate` is deliberate and worth wiring into CI: **1 means the policy was

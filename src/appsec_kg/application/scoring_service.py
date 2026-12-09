@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from appsec_kg.domain.config import ScoringConfig
 from appsec_kg.domain.entities import (
     Application,
     Control,
@@ -25,8 +26,6 @@ from appsec_kg.domain.enums import (
     VexState,
 )
 from appsec_kg.domain.scoring import (
-    BONUS_CAP,
-    SCORING_BASE,
     ApplicationScore,
     GroupedScore,
     PenaltyAccumulator,
@@ -41,50 +40,15 @@ from appsec_kg.plugins import discover_scoring_rules
 
 _logger = get_logger("scoring")
 
-# Weights per rule. Tuned on the demo workspace so that Payments API (good
-# posture with a few critical items) outranks Admin Portal (missing SBOM,
-# threat model and Secrets control) which outranks Marketing Site.
-_PENALTY_CRITICAL_FINDING = -20
-_PENALTY_HIGH_FINDING = -8
-_PENALTY_CRITICAL_DEP_INTERNET = -15
-_PENALTY_HIGH_DEP = -5
-_PENALTY_PIPELINE_NO_SBOM = -10
-_PENALTY_PIPELINE_NO_SCAN = -8
-_PENALTY_NO_THREAT_MODEL_HIGH = -10
-_PENALTY_REPO_NO_OWNER = -5
-_PENALTY_EXPIRED_EXCEPTION = -5
-_PENALTY_MISSING_CONTROL_FAMILY = -7
 
-_CAP_CRITICAL_FINDINGS = -40
-_CAP_HIGH_FINDINGS = -24
-_CAP_CRITICAL_DEPS = -30
-_CAP_HIGH_DEPS = -15
-_CAP_REPO_NO_OWNER = -10
-_CAP_EPSS = -30
-
-_EPSS_HIGH_THRESHOLD = 0.7
-_EPSS_MEDIUM_THRESHOLD = 0.3
-_PENALTY_EPSS_HIGH = -15
-_PENALTY_EPSS_MEDIUM = -5
-
-_PENALTY_KEV_INTERNET = -25
-_PENALTY_KEV_INTERNAL = -10
-_BONUS_NO_KEV_EXPOSURE = 5
-
-_BONUS_VEX_SUPPRESSION = 2
-
-_BONUS_THREAT_MODEL = 5
-_BONUS_SBOM_PIPELINE = 3
-_BONUS_FULL_CONTROL_COVERAGE = 5
-_BONUS_NO_OPEN_CRITICAL = 5
+_DEFAULT_CONFIG = ScoringConfig()
 
 
-def _required_control_families(criticality: Criticality) -> list[str]:
-    if criticality in (Criticality.HIGH, Criticality.TIER_ZERO):
-        return ["SAST", "SCA", "Secrets", "ThreatModel"]
-    if criticality is Criticality.MEDIUM:
-        return ["SAST", "SCA"]
-    return ["SAST"]
+def _required_control_families(
+    criticality: Criticality, config: ScoringConfig = _DEFAULT_CONFIG
+) -> list[str]:
+    """Control families an application of ``criticality`` must cover (built-in defaults)."""
+    return list(config.required_control_families.get(criticality.value, []))
 
 
 GROUP_DIMENSIONS = ("owner", "environment", "exposure", "criticality")
@@ -164,10 +128,17 @@ def group_scores(
 class ScoringService:
     """Computes per-application posture scores."""
 
-    def __init__(self, *, now: datetime | None = None) -> None:
+    def __init__(self, *, now: datetime | None = None, config: ScoringConfig | None = None) -> None:
         self._now = (now or datetime.now(UTC)).astimezone(UTC)
+        # Weights, caps, bonuses, EPSS thresholds and required control families. The
+        # defaults of ScoringConfig are the built-in scoring model.
+        self._config = config or ScoringConfig()
         # Scanned once here, not once per application scored.
         self._plugins = discover_scoring_rules()
+
+    @property
+    def config(self) -> ScoringConfig:
+        return self._config
 
     def score_applications(self, graph: SecurityGraph) -> list[ApplicationScore]:
         results = [
@@ -188,8 +159,8 @@ class ScoringService:
             application_name=app_entity.name,
             criticality=app_entity.criticality.value,
             exposure=app_entity.exposure.value,
-            base=SCORING_BASE,
-            bonus_cap=BONUS_CAP,
+            base=self._config.base,
+            bonus_cap=self._config.bonuses.bonus_cap,
         )
 
         self._findings_penalties(graph, app_entity, score)
@@ -250,7 +221,9 @@ class ScoringService:
             if finding.severity is Severity.CRITICAL:
                 has_open_critical = True
                 impact = apply_capped_penalty(
-                    critical, _PENALTY_CRITICAL_FINDING, _CAP_CRITICAL_FINDINGS
+                    critical,
+                    self._config.weights.penalty_critical_finding,
+                    self._config.caps.cap_critical_findings,
                 )
                 if impact is None:
                     continue
@@ -266,7 +239,11 @@ class ScoringService:
                     )
                 )
             elif finding.severity is Severity.HIGH:
-                impact = apply_capped_penalty(high, _PENALTY_HIGH_FINDING, _CAP_HIGH_FINDINGS)
+                impact = apply_capped_penalty(
+                    high,
+                    self._config.weights.penalty_high_finding,
+                    self._config.caps.cap_high_findings,
+                )
                 if impact is None:
                     continue
                 score.negative_factors.append(
@@ -283,7 +260,7 @@ class ScoringService:
                 ScoreFactor(
                     rule_id="SCR-BONUS-NO-CRIT",
                     description="No open critical findings (outside of active exceptions).",
-                    impact=_BONUS_NO_OPEN_CRITICAL,
+                    impact=self._config.bonuses.bonus_no_open_critical,
                     related_entity_id=app.id,
                 )
             )
@@ -323,7 +300,7 @@ class ScoringService:
                                         f"Vulnerability {vuln.cve_id or vuln.id} declared "
                                         f"{stmt.state.value} by VEX from {stmt.issuer}."
                                     ),
-                                    impact=_BONUS_VEX_SUPPRESSION,
+                                    impact=self._config.bonuses.bonus_vex_suppression,
                                     related_entity_id=vuln.id,
                                     evidence={
                                         "vex_state": stmt.state.value,
@@ -338,7 +315,9 @@ class ScoringService:
                         and app.exposure is ExposureType.INTERNET_FACING
                     ):
                         impact = apply_capped_penalty(
-                            critical, _PENALTY_CRITICAL_DEP_INTERNET, _CAP_CRITICAL_DEPS
+                            critical,
+                            self._config.weights.penalty_critical_dep_internet,
+                            self._config.caps.cap_critical_deps,
                         )
                         if impact is None:
                             continue
@@ -355,7 +334,11 @@ class ScoringService:
                             )
                         )
                     elif vuln.severity is Severity.HIGH:
-                        impact = apply_capped_penalty(high, _PENALTY_HIGH_DEP, _CAP_HIGH_DEPS)
+                        impact = apply_capped_penalty(
+                            high,
+                            self._config.weights.penalty_high_dep,
+                            self._config.caps.cap_high_deps,
+                        )
                         if impact is None:
                             continue
                         score.negative_factors.append(
@@ -403,15 +386,15 @@ class ScoringService:
                     if key in seen_keys:
                         continue
                     seen_keys.add(key)
-                    if vuln.epss_score >= _EPSS_HIGH_THRESHOLD:
-                        penalty = _PENALTY_EPSS_HIGH
+                    if vuln.epss_score >= self._config.epss_thresholds.high:
+                        penalty = self._config.weights.penalty_epss_high
                         band = "imminent"
-                    elif vuln.epss_score >= _EPSS_MEDIUM_THRESHOLD:
-                        penalty = _PENALTY_EPSS_MEDIUM
+                    elif vuln.epss_score >= self._config.epss_thresholds.medium:
+                        penalty = self._config.weights.penalty_epss_medium
                         band = "elevated"
                     else:
                         continue
-                    impact = apply_capped_penalty(budget, penalty, _CAP_EPSS)
+                    impact = apply_capped_penalty(budget, penalty, self._config.caps.cap_epss)
                     if impact is None:
                         continue
                     score.negative_factors.append(
@@ -473,9 +456,9 @@ class ScoringService:
                     seen_vulns.add(vuln.id)
                     has_kev = True
                     impact = (
-                        _PENALTY_KEV_INTERNET
+                        self._config.weights.penalty_kev_internet
                         if app.exposure is ExposureType.INTERNET_FACING
-                        else _PENALTY_KEV_INTERNAL
+                        else self._config.weights.penalty_kev_internal
                     )
                     score.negative_factors.append(
                         ScoreFactor(
@@ -500,7 +483,7 @@ class ScoringService:
                 ScoreFactor(
                     rule_id="SCR-BONUS-NO-KEV",
                     description="No CISA KEV-listed CVE reachable from this application.",
-                    impact=_BONUS_NO_KEV_EXPOSURE,
+                    impact=self._config.bonuses.bonus_no_kev_exposure,
                     related_entity_id=app.id,
                 )
             )
@@ -523,7 +506,7 @@ class ScoringService:
                                 f"Pipeline {pipeline.name} ships without an SBOM "
                                 f"while application is criticality={app.criticality.value}."
                             ),
-                            impact=_PENALTY_PIPELINE_NO_SBOM,
+                            impact=self._config.weights.penalty_pipeline_no_sbom,
                             related_entity_id=pipeline.id,
                             evidence=self._provenance(pipeline),
                         )
@@ -535,7 +518,7 @@ class ScoringService:
                         ScoreFactor(
                             rule_id="SCR-006",
                             description=f"Pipeline {pipeline.name} has no code scanning enabled.",
-                            impact=_PENALTY_PIPELINE_NO_SCAN,
+                            impact=self._config.weights.penalty_pipeline_no_scan,
                             related_entity_id=pipeline.id,
                             evidence=self._provenance(pipeline),
                         )
@@ -545,7 +528,7 @@ class ScoringService:
                 ScoreFactor(
                     rule_id="SCR-BONUS-SBOM",
                     description="At least one pipeline produces an SBOM.",
-                    impact=_BONUS_SBOM_PIPELINE,
+                    impact=self._config.bonuses.bonus_sbom_pipeline,
                     related_entity_id=app.id,
                 )
             )
@@ -559,7 +542,7 @@ class ScoringService:
                 ScoreFactor(
                     rule_id="SCR-BONUS-TM",
                     description="Application has a threat model attached.",
-                    impact=_BONUS_THREAT_MODEL,
+                    impact=self._config.bonuses.bonus_threat_model,
                     related_entity_id=app.id,
                 )
             )
@@ -570,7 +553,7 @@ class ScoringService:
                     description=(
                         f"No threat model on a high-criticality application (criticality={app.criticality.value})."
                     ),
-                    impact=_PENALTY_NO_THREAT_MODEL_HIGH,
+                    impact=self._config.weights.penalty_no_threat_model_high,
                     related_entity_id=app.id,
                 )
             )
@@ -586,7 +569,11 @@ class ScoringService:
                 continue
             if repo.owner_id and repo.owner_id in owner_ids:
                 continue
-            impact = apply_capped_penalty(accumulator, _PENALTY_REPO_NO_OWNER, _CAP_REPO_NO_OWNER)
+            impact = apply_capped_penalty(
+                accumulator,
+                self._config.weights.penalty_repo_no_owner,
+                self._config.caps.cap_repo_no_owner,
+            )
             if impact is None:
                 continue
             score.negative_factors.append(
@@ -616,7 +603,7 @@ class ScoringService:
                 ScoreFactor(
                     rule_id="SCR-009",
                     description=f"Expired exception {exc.name} still on record for this app.",
-                    impact=_PENALTY_EXPIRED_EXCEPTION,
+                    impact=self._config.weights.penalty_expired_exception,
                     related_entity_id=exc.id,
                     evidence=self._provenance(exc),
                 )
@@ -625,7 +612,7 @@ class ScoringService:
     def _control_coverage_rule(
         self, graph: SecurityGraph, app: Application, score: ApplicationScore
     ) -> None:
-        required = _required_control_families(app.criticality)
+        required = _required_control_families(app.criticality, self._config)
         covered: set[str] = set()
         for edge in graph.incoming(app.id, RelationshipType.CONTROL_COVERS_APP):
             control = graph.entity(edge.source_id)
@@ -640,7 +627,7 @@ class ScoringService:
                         f"Required control family {fam!r} is not covered for application "
                         f"(criticality={app.criticality.value})."
                     ),
-                    impact=_PENALTY_MISSING_CONTROL_FAMILY,
+                    impact=self._config.weights.penalty_missing_control_family,
                     related_entity_id=app.id,
                 )
             )
@@ -649,7 +636,7 @@ class ScoringService:
                 ScoreFactor(
                     rule_id="SCR-BONUS-COVERAGE",
                     description="All required control families are covered.",
-                    impact=_BONUS_FULL_CONTROL_COVERAGE,
+                    impact=self._config.bonuses.bonus_full_control_coverage,
                     related_entity_id=app.id,
                 )
             )
