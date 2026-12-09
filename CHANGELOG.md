@@ -4,6 +4,10 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 
 ## [Unreleased]
 
+### Added
+- Security CI/CD workflow from the project's standard template: Semgrep, Trivy (vulnerabilities, misconfigurations, secrets), KICS, Gitleaks, Dependency Review, actionlint and a source SBOM, with every action pinned to a commit SHA. Snyk runs only when enabled with a repository variable and token.
+- OpenSSF Scorecard workflow.
+
 ## [0.5.0] - 2026-12-09
 
 **Hardening release.** The CI gate fails closed instead of passing on nothing; malformed input of any kind is a `PARSE_ERROR` (exit 2) instead of a traceback; every file the CLI writes goes through one output guard; `diff` catches in-place regressions; Trivy, Grype, gitleaks and Dependabot findings now count toward the score; and the score's treatment of `false_positive`, `accepted_risk` and VEX scope changed. Exit codes and some scores move: read **Changed (breaking)** before upgrading a pipeline that scripts against `appsec-kg`.
