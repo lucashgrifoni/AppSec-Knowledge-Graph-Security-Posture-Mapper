@@ -8,15 +8,15 @@ sources:
     resource: repo://pyproject.toml
   - id: openwiki-source-f2d5f9e8d533325720f65aa0
     resource: repo://src/appsec_kg/application/ingest_service.py
-generated: { by: "codex", at: "2026-10-14T19:35:46.807Z" }
+generated: { by: "codex", at: "2026-12-09T13:03:12.797Z" }
 verified:
   - by: openwiki/0.7.2
-    at: 2026-10-14T23:18:13.641Z
+    at: 2026-12-09T13:03:12.797Z
 ---
 
 # AppSec knowledge graph
 
-The `appsec-kg` package requires Python3.12 or newer. Its CLI routes workspace ingestion, graph persistence, queries, posture reports and gates ([package metadata](../pyproject.toml#L5-L10), [entrypoint](../pyproject.toml#L45-L46)). The graph is evidence derived from supplied catalog and scanner files; it is not proof of full inventory or current deployed security state.
+The `appsec-kg` package requires Python 3.12 or newer. Its CLI routes workspace ingestion, graph persistence, queries, posture reports and gates ([package metadata](../pyproject.toml#L5-L10), [entrypoint](../pyproject.toml#L47-L48)). The graph is evidence derived from supplied catalog and scanner files; it is not proof of full inventory or current deployed security state.
 
 ## Choose a task
 

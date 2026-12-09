@@ -2,32 +2,32 @@
   "schemaVersion": 1,
   "pages": {
     "/openwiki/architecture/ingestion-and-graph.md": {
-      "pageVersion": "sha256:70701888a3453981c673e655cd86323ff546a7322b9db2192202443235079cab",
+      "pageVersion": "sha256:e078b7060beeee5036339e52251d4334b3e3500af6c0dade22f10b418aaeb8f3",
       "completedBy": "codex",
-      "completedRunId": "8cbc2bd0-8368-4726-88ba-75ab39e56703",
-      "gitHead": "85ed755a71daae034e75f1a1db781caabe1065e0",
-      "sourceFingerprint": "sha256:8b9e20edc989c67c6057acbbfb0e9647838b675ee96023519fad49dc9af1c488"
+      "completedRunId": "12243658-3cc2-439a-9b46-f16a5d066083",
+      "gitHead": "d51e605a94e9a39fa3d96fdcfe2f3d7d13b5fdff",
+      "sourceFingerprint": "sha256:157e6559db2d5d2a3383c6ce1f288a60aa2c4fe652a2065399b9308c4ae4ff05"
     },
     "/openwiki/concepts/posture-scoring.md": {
-      "pageVersion": "sha256:c32e3c945311cd22daedf8345e3d3a7640c050ac703847a856ec43cd02a528ee",
+      "pageVersion": "sha256:49ce349943ee0db11959d226c377ce641af817ddf62449293f7e2eecbf9b41ac",
       "completedBy": "codex",
-      "completedRunId": "8cbc2bd0-8368-4726-88ba-75ab39e56703",
-      "gitHead": "85ed755a71daae034e75f1a1db781caabe1065e0",
-      "sourceFingerprint": "sha256:8b9e20edc989c67c6057acbbfb0e9647838b675ee96023519fad49dc9af1c488"
+      "completedRunId": "12243658-3cc2-439a-9b46-f16a5d066083",
+      "gitHead": "d51e605a94e9a39fa3d96fdcfe2f3d7d13b5fdff",
+      "sourceFingerprint": "sha256:157e6559db2d5d2a3383c6ce1f288a60aa2c4fe652a2065399b9308c4ae4ff05"
     },
     "/openwiki/quickstart.md": {
-      "pageVersion": "sha256:108884a8386af6d1009d65fbdcb5148515c91953ea18eb68a799601c82739115",
+      "pageVersion": "sha256:d1772f31964029a8224ce788b356a756f3d7c0e007babfe14704fc6ac2ca5d47",
       "completedBy": "codex",
-      "completedRunId": "8cbc2bd0-8368-4726-88ba-75ab39e56703",
-      "gitHead": "85ed755a71daae034e75f1a1db781caabe1065e0",
-      "sourceFingerprint": "sha256:8b9e20edc989c67c6057acbbfb0e9647838b675ee96023519fad49dc9af1c488"
+      "completedRunId": "12243658-3cc2-439a-9b46-f16a5d066083",
+      "gitHead": "d51e605a94e9a39fa3d96fdcfe2f3d7d13b5fdff",
+      "sourceFingerprint": "sha256:157e6559db2d5d2a3383c6ce1f288a60aa2c4fe652a2065399b9308c4ae4ff05"
     },
     "/openwiki/workflows/queries-and-gates.md": {
-      "pageVersion": "sha256:39660de0c7c236bf91a447e29342e311ea903e85bddbb4a0012d1839a35447df",
+      "pageVersion": "sha256:83566933d0a3aa4d8c81b69750b0f8538a7269a42ec4ca29d2953b976cba8484",
       "completedBy": "codex",
-      "completedRunId": "8cbc2bd0-8368-4726-88ba-75ab39e56703",
-      "gitHead": "85ed755a71daae034e75f1a1db781caabe1065e0",
-      "sourceFingerprint": "sha256:8b9e20edc989c67c6057acbbfb0e9647838b675ee96023519fad49dc9af1c488"
+      "completedRunId": "12243658-3cc2-439a-9b46-f16a5d066083",
+      "gitHead": "d51e605a94e9a39fa3d96fdcfe2f3d7d13b5fdff",
+      "sourceFingerprint": "sha256:157e6559db2d5d2a3383c6ce1f288a60aa2c4fe652a2065399b9308c4ae4ff05"
     }
   }
 }
