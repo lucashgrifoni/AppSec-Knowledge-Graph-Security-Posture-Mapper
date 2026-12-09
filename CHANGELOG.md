@@ -4,6 +4,9 @@ All notable changes to `appsec-kg` are documented in this file. The format follo
 
 ## [Unreleased]
 
+### Added
+- OpenWiki repository guide with source references, local setup instructions, and documented boundaries for ingestion, queries, and posture scoring.
+
 ## [0.5.0] - 2026-12-09
 
 **Hardening release.** The CI gate fails closed instead of passing on nothing; malformed input of any kind is a `PARSE_ERROR` (exit 2) instead of a traceback; every file the CLI writes goes through one output guard; `diff` catches in-place regressions; Trivy, Grype, gitleaks and Dependabot findings now count toward the score; and the score's treatment of `false_positive`, `accepted_risk` and VEX scope changed. Exit codes and some scores move: read **Changed (breaking)** before upgrading a pipeline that scripts against `appsec-kg`.
