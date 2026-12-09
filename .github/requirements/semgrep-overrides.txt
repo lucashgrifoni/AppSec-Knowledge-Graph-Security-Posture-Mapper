@@ -1,0 +1,5 @@
+# Semgrep pins mcp==1.29.0, which has GHSA-qx49-fqc8-xw99 and four medium
+# advisories fixed in 1.30.0. The sast-semgrep job never runs the MCP client or
+# server, but the lock still takes the fixed release. Drop this when semgrep
+# raises its own pin.
+mcp==1.30.0

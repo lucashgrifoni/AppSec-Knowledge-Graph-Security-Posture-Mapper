@@ -87,8 +87,11 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # --no-deps: the lock lists every dependency with its hash, and it overrides
+      # semgrep's mcp==1.29.0 pin (see .github/requirements/semgrep-overrides.txt),
+      # which pip's resolver would otherwise refuse.
       - name: Install Semgrep
-        run: python -m pip install --require-hashes -r .github/requirements/semgrep.txt
+        run: python -m pip install --no-deps --require-hashes -r .github/requirements/semgrep.txt
 
       - name: Scan application and workflow code
         run: |
