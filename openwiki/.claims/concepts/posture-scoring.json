@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0015b81b63175df2759c0b95594585a7a647eb97d228a8d526f58e1bc186d5a7",
+  "pageVersion": "sha256:03fdc24cce5c800e95eada7c08fc2235e8390d6ceb84bec78d71c61a31fe2756",
   "claims": [
     {
       "id": "claim_29b41fbbadc34cbe94eb5252c82ac291",
@@ -13,32 +13,38 @@
       ]
     },
     {
-      "id": "claim_d79ac122b093452ca4e5bcd467924a16",
-      "statement": "ScoringService builds scores with SCORING_BASE=100 and BONUS_CAP=15, applies the built-in rule families then plugin rules, and sorts by score then application ID.",
+      "id": "claim_5b2e112c3f854a8bb3cd12741c9047ba",
+      "statement": "ScoringService accepts an optional ScoringConfig, defaults to ScoringConfig(), starts each score from the configured base and bonus cap, applies the built-in rule families then plugin rules, and sorts by score then application ID.",
       "evidence": [
         {
-          "resource": "repo://src/appsec_kg/application/scoring_service.py#L164-L206",
-          "version": "repo-lines-v1:sha256:eddb729a3a13402bff2ec7b5474d40327fd0ecc84fe6c0d999b9ff8c895870f2:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYThhMzQ4NWY2ZjRhOTA4MGU5NWY2YjAxYjhjM2ZlZDA4N2YwZGZkNmI2ZDRjNzI5NTFlMzc0MGM0MDNiZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OWI2ZGJiMTJiY2Y2Y2QxMWRkMjVhMmE1ZDM4ZGRjYjM0NDAyZmJhMmRhZGVmMTljNTVjNmU0Mzg4ZjYxMWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwMDBmYmQ4NWI0NDhkZjE2ZmQ4NmIyODM1NzY0N2UzYjBmYzRmOWRmMjdhZDM2NjdkMDA4NzY2MmJjNTVkNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVjM2ZkMTk5NDJiMzRmYzZiYmI2M2U5YWZlYzU4NDA3MDNlMjU2ZTFmNTgwMzY4ZmM0NjM1N2M0OWFhNzk0MzQifQ"
-        },
-        {
-          "resource": "repo://src/appsec_kg/domain/scoring.py#L185-L186",
-          "version": "repo-lines-v1:sha256:606baf9ff4e4dda7d49f744c2e8bf57c30ccae95799bf0f7fd811b00436caed5:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWVmYWI4NTk5NWJlNjM5NzFmMTVlNjNlNTRlNzRlZjA4ZTI2NTlkN2E5ZGYxOTk4MGE5MjY5NjM4NDcyODJkMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWRkNDIzN2JjYjViODhmYTVkY2Q0ZjQ5MDc3N2M1YjFkYjU0OTQ3ZDM3NWJiZjcwZjg1MzdlYmE3ODM3NGM4YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGY4Y2Y2ZTYyMGMwODZkMDMxMjJjMjE1OGQxNjY4NmQyYjNjMGRkYTdiNjVkN2QyNzhiNWQ1YWU4YTYwMzEyYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTM3ZjQxYWQ5NmNlMTUzMzU4YzJmMDJkYTgwNzIyMDlmNDgxM2RkMzc2MGZkNzBhNTE0ODM3YmE2MDc2ZTExOSJ9"
+          "resource": "repo://src/appsec_kg/application/scoring_service.py#L128-L177",
+          "version": "repo-lines-v1:sha256:884d3f9429a99f25bcfc1a1a8e47f4ea44a53c868e3782166b822001afd9c3d2:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYThhMzQ4NWY2ZjRhOTA4MGU5NWY2YjAxYjhjM2ZlZDA4N2YwZGZkNmI2ZDRjNzI5NTFlMzc0MGM0MDNiZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OWI2ZGJiMTJiY2Y2Y2QxMWRkMjVhMmE1ZDM4ZGRjYjM0NDAyZmJhMmRhZGVmMTljNTVjNmU0Mzg4ZjYxMWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwMDBmYmQ4NWI0NDhkZjE2ZmQ4NmIyODM1NzY0N2UzYjBmYzRmOWRmMjdhZDM2NjdkMDA4NzY2MmJjNTVkNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVjM2ZkMTk5NDJiMzRmYzZiYmI2M2U5YWZlYzU4NDA3MDNlMjU2ZTFmNTgwMzY4ZmM0NjM1N2M0OWFhNzk0MzQifQ"
         }
       ]
     },
     {
-      "id": "claim_5d6cc32468db4c1ba532ed7973c4349e",
-      "statement": "The config module docstring says its schema and loader are not yet wired into the scorer, so the hardcoded scoring defaults apply at runtime.",
+      "id": "claim_ee7fa7c3e4bd41398791e07fda2eb6cb",
+      "statement": "The config module states that the ScoringConfig defaults are the built-in scoring model and that the CLI passes a configuration through the global --config option.",
       "evidence": [
         {
           "resource": "repo://src/appsec_kg/domain/config.py#L1-L12",
-          "version": "repo-lines-v1:sha256:033042db5b5684a0bf95be8693fdf84ff6f318a689f1b0886f558b8acb7aeea6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmYmE2NWQ0NzhkZjVlYjFiMmQ5YTY3YmY5YmM4NDYzY2FlNmQxY2JiNmI4Yzc3MTg3YTc1MGFlNzcxZWUzZTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1YjZlODcwNmI0MzA0N2YyYTZkYjY3ZjEzMjYzODU5NTYwNGU2N2YzNjk2Njg3NmNlMDE1OGYwMDUzZTZiZDEifQ"
+          "version": "repo-lines-v1:sha256:e352a37de49114fcc953885862435292848d5444914ff9e2f24ec6a9d7aa4562:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmYmE2NWQ0NzhkZjVlYjFiMmQ5YTY3YmY5YmM4NDYzY2FlNmQxY2JiNmI4Yzc3MTg3YTc1MGFlNzcxZWUzZTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1YjZlODcwNmI0MzA0N2YyYTZkYjY3ZjEzMjYzODU5NTYwNGU2N2YzNjk2Njg3NmNlMDE1OGYwMDUzZTZiZDEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_1245199c4269434298136864ec19ba7b",
+      "statement": "The CLI builds the scoring service from --config, raises CONFIG_ERROR when the file does not exist, and uses the built-in model when the option is absent.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/presentation/cli.py#L103-L117",
+          "version": "repo-lines-v1:sha256:06b12bfa53b1aa12a68b150cff2d662943890f686aadd498d7f24478d9e6c39a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2OWY0ZWFhN2QzMzZiNDFhZmQ1MDdjMjg1NmE4NTkyODkzOGFlOWZkNDBmYzU2Y2Y3MjU3ZmMwZWJlZDVkZmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0Zjg1MTcxOTZlYjllMDgyM2E3NjQyYWYyY2ZmNmM3ODI1NzI0ZDgxOWQzNWNjZWRjMWQ5ODUzN2NkNDMzMzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVlOGNkNWNiZTJlNTVhMjJkNjA0MWZhZGI5OTNmM2RkYTY2NDczZTUxNDBjODIzMWQ1Y2U3NmVmYzY0NjkyM2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ2YzM1ZDRlNDMxM2I5Mzc5ZGM4NTExYTQyM2MwMmJkMmY4NzU3ZTQ2MzFmMDJjNGNmMTQ5MWM4MDVhMzNhOTMifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.7.2",
-    "at": "2026-12-09T13:13:49.390Z"
+    "at": "2026-12-09T13:21:09.010Z"
   }
 }

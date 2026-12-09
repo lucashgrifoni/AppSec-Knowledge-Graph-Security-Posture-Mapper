@@ -12,10 +12,10 @@ sources:
     resource: repo://src/appsec_kg/domain/gate_policy.py
   - id: openwiki-source-71b31ade8045988360bcc6fd
     resource: repo://src/appsec_kg/presentation/cli.py
-generated: { by: "codex", at: "2026-12-09T13:03:12.797Z" }
+generated: { by: "codex", at: "2026-12-09T13:21:09.010Z" }
 verified:
   - by: openwiki/0.7.2
-    at: 2026-12-09T13:13:49.390Z
+    at: 2026-12-09T13:21:09.010Z
 ---
 
 # Graph queries and policy gates
@@ -30,6 +30,6 @@ The policy contract accepts query_max, min_score, max_severity and policy_covera
 
 For max_severity, the configured severity is the highest allowed level. Findings strictly above it fail, filtered to the requested status (open by default, which also takes accepted_risk findings with no active exception). Findings under an active exception are reported but not counted. A high cap therefore permits high findings while rejecting critical ones, unlike a fail-on-high threshold ([severity evaluation](../../src/appsec_kg/application/gate_service.py#L423-L478)).
 
-The CLI turns the result into exit codes: 1 when the policy was evaluated and violated, 2 for a missing or invalid policy, and 3 when nothing could be evaluated ([exit codes](../../src/appsec_kg/presentation/cli.py#L76-L81), [violation](../../src/appsec_kg/presentation/cli.py#L989-L990)). Reports and SARIF describe this policy result; they do not remediate the findings.
+The CLI turns the result into exit codes: 1 when the policy was evaluated and violated, 2 for a missing or invalid policy, and 3 when nothing could be evaluated ([exit codes](../../src/appsec_kg/presentation/cli.py#L77-L82), [violation](../../src/appsec_kg/presentation/cli.py#L1029-L1030)). Reports and SARIF describe this policy result; they do not remediate the findings.
 
 Return to [quickstart](../quickstart.md) to choose a workflow or [scoring](../concepts/posture-scoring.md) to interpret score evidence.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:b2b29751e69e4935f60a9d9e13926fb3b7c6e97ab1068d89337d913ca2162cb4",
+  "pageVersion": "sha256:83b813606354685fe40a8938f0018c5809d474c4b7d37bf2b676e73a25417efb",
   "claims": [
     {
       "id": "claim_0a05de9b7da2401a8fdeda8ff197a363",
@@ -33,20 +33,6 @@
       ]
     },
     {
-      "id": "claim_316aec2471a84b65a22da1a6ac93adc4",
-      "statement": "The CLI maps GATE_ERROR to exit 2, GATE_NOT_EVALUATED to exit 3, and exits 1 when the gate result did not pass.",
-      "evidence": [
-        {
-          "resource": "repo://src/appsec_kg/presentation/cli.py#L76-L81",
-          "version": "repo-lines-v1:sha256:cfeb5f47cc56e3f7a565c1af4285738d35f9c9a6bf6db3fd98b03a2cc4a16652:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGZhNzRmY2NlZGFhNWNlNThmOWY4NjM3MWM3Nzk1MjFlODJiMDQ4ZDZmYjk5NjQwYmM0YmExYjU4OTM3ZGNjOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGRmMmI3OGUyYTZiYzUwM2M3MzhiNTVlNTIwZTdlMWU1ODU0MjJlM2ZhMWIxYjRmNzg0MGI5MjdhZmU2YWU5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmU4MmEwY2IwZmQ1NjdkNTZhMjI3M2EzZmEzNDM2ZWYxYmE4ODcxNzNhM2U3YjE5MGY4M2E0MjdlZjEwOTI5MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDdiNDc0ZWZjZTQ1ODdmMDkyYzNhOGJiMDEzMTE0NDcyMzEzZTA0NmNmMjYwMjI1MDdkYTJhYzg0ODhmNzNlZiJ9"
-        },
-        {
-          "resource": "repo://src/appsec_kg/presentation/cli.py#L989-L990",
-          "version": "repo-lines-v1:sha256:5aa7a89017b0867cf52e52c8f3cf774542c21bc97726a6759dc89c7645f8a02b:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjQ2OWMyY2MzNTliOTZjNmFkZDc1MTFjZGE0ZDIyZDk3Mzc4MGRmOGVmNzJiN2JlYTNiNDU0MGExYmI3NTIwMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFiNDk1MWYyMDFkNTQwNTNhNDU5ZmUyMDFiMmZiNDM1ZTFiYzRjMmY5NjlkMThiZjBlYzNjODlmYjk5MDAyNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzc0Njg5OTQ5NmY0ZGFlNDQ1YzhhNTc3YmQ2ZjRlODBjMTg3YTg3M2E5NWFiODM4MTAzMGMxYmE4MzNmNjYwMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWRlNTFjMmRmNGMzOTRiNDhiZGQ3NTRiZjI0ZTFjNTNhY2M2YmY2OTM2YThiYzQ1YTVkNmFhNDgzMWFjMWEzOSJ9"
-        }
-      ]
-    },
-    {
       "id": "claim_d6b3733cd7df4a868ec3517c2aaef326",
       "statement": "QueryService looks up a built-in definition before plugin definitions and raises UnknownQueryError, listing the valid names, when no query matches.",
       "evidence": [
@@ -55,10 +41,24 @@
           "version": "repo-lines-v1:sha256:c16abee8b402683decefaa8fa2cebc32b588dfc9ea70ef9812645ccdc3c23147:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyNGYzNmJiM2ExYjE3YzM1NmM1NWNiNjBkMzcwNzcxOWM0ZjViNGEwODBjM2U5NDMxNTI4NDhmZWZkODFiMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhN2IzYzBmMDc2NDU3YThiMzZiZmZmODVlYTU5YjA5NzNkMmIzNjgxYmRhYWUwMDljZTE0Y2Q5ZGFlODEwN2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3N2I4YzU4OWYyMmUxNjkwMDZlNTAzNTE5ZjRjODc5ZTRiODM5NzA3MDA0MzA4OTk5MTAzOGZjMzgwMzQwMzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
+    },
+    {
+      "id": "claim_23f6d07529ed4e65bd85f9d630da628a",
+      "statement": "The CLI error map sends GATE_ERROR to exit 2 and GATE_NOT_EVALUATED to exit 3, and the gate command exits 1 when its result did not pass.",
+      "evidence": [
+        {
+          "resource": "repo://src/appsec_kg/presentation/cli.py#L1029-L1030",
+          "version": "repo-lines-v1:sha256:5aa7a89017b0867cf52e52c8f3cf774542c21bc97726a6759dc89c7645f8a02b:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjQ2OWMyY2MzNTliOTZjNmFkZDc1MTFjZGE0ZDIyZDk3Mzc4MGRmOGVmNzJiN2JlYTNiNDU0MGExYmI3NTIwMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFiNDk1MWYyMDFkNTQwNTNhNDU5ZmUyMDFiMmZiNDM1ZTFiYzRjMmY5NjlkMThiZjBlYzNjODlmYjk5MDAyNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzc0Njg5OTQ5NmY0ZGFlNDQ1YzhhNTc3YmQ2ZjRlODBjMTg3YTg3M2E5NWFiODM4MTAzMGMxYmE4MzNmNjYwMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWRlNTFjMmRmNGMzOTRiNDhiZGQ3NTRiZjI0ZTFjNTNhY2M2YmY2OTM2YThiYzQ1YTVkNmFhNDgzMWFjMWEzOSJ9"
+        },
+        {
+          "resource": "repo://src/appsec_kg/presentation/cli.py#L77-L82",
+          "version": "repo-lines-v1:sha256:cfeb5f47cc56e3f7a565c1af4285738d35f9c9a6bf6db3fd98b03a2cc4a16652:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGZhNzRmY2NlZGFhNWNlNThmOWY4NjM3MWM3Nzk1MjFlODJiMDQ4ZDZmYjk5NjQwYmM0YmExYjU4OTM3ZGNjOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGRmMmI3OGUyYTZiYzUwM2M3MzhiNTVlNTIwZTdlMWU1ODU0MjJlM2ZhMWIxYjRmNzg0MGI5MjdhZmU2YWU5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmU4MmEwY2IwZmQ1NjdkNTZhMjI3M2EzZmEzNDM2ZWYxYmE4ODcxNzNhM2U3YjE5MGY4M2E0MjdlZjEwOTI5MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDdiNDc0ZWZjZTQ1ODdmMDkyYzNhOGJiMDEzMTE0NDcyMzEzZTA0NmNmMjYwMjI1MDdkYTJhYzg0ODhmNzNlZiJ9"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.7.2",
-    "at": "2026-12-09T13:13:49.390Z"
+    "at": "2026-12-09T13:21:09.010Z"
   }
 }
