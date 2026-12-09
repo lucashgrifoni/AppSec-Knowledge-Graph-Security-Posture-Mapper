@@ -15,7 +15,7 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
-Requires Python 3.12 or newer. On Windows, keep the clone or the virtualenv under a short path: see the `MAX_PATH` note in the README.
+Requires Python 3.12 or newer. On Windows, keep the clone or the virtualenv under a short path: see the `MAX_PATH` note in the README. `appsec_kg.__version__` comes from the installed package metadata, so after changing the version in `pyproject.toml`, reinstall with `python -m pip install -e ".[dev]"`.
 
 ## What we accept
 

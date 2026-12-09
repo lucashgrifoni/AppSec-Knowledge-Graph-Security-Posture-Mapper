@@ -41,6 +41,6 @@ We follow a 90-day coordinated disclosure window. We will credit reporters in th
 ## Security checks in CI
 
 - CodeQL (`security-and-quality` queries) runs on every push and pull request to `main` and weekly, from `.github/workflows/codeql.yml`. Its results upload to GitHub code scanning, which must be enabled for the repository.
-- `pip-audit` fails the build on a dependency with a known vulnerability (`.github/workflows/ci.yml`).
+- `pip-audit` fails the build on a known vulnerability in the installed dependencies (`.github/workflows/ci.yml`).
 - The CLI smoke flow runs `appsec-kg` end to end against `examples/demo-workspace`, including the gate and diff exit codes. It does not scan this repository's own code.
 - Each published release gets a CycloneDX SBOM of the package and its runtime dependencies (`.github/workflows/release-sbom.yml`).

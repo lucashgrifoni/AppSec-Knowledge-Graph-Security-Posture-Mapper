@@ -11,7 +11,7 @@ The UI consumes three artefacts, all produced by the current CLI:
    {
      "schema_version": "1.0.0",
      "domain_schema_version": "1.1.0",
-     "generator": {"name": "appsec-kg", "version": "0.4.0"},
+     "generator": {"name": "appsec-kg", "version": "0.5.0"},
      "generated_at": "2026-04-24T12:34:56Z",
      "metadata": {
        "workspace_root": "/abs/path/to/workspace",
