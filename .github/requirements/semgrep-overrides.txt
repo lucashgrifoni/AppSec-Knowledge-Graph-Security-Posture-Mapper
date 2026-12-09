@@ -20,4 +20,4 @@ opentelemetry-util-http==0.66b3
 # wcmatch~=8.3: GHSA-53pm-wgxf-c6qf (medium, ReDoS on multi-star patterns), fixed
 # only in 11.2. Semgrep uses it for path globs; checked that the same files are
 # scanned and ignored with 11.2.
-wcmatch==11.2
+wcmatch==13.0
