@@ -15,6 +15,7 @@ Three defect classes are pinned here:
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,6 +35,22 @@ from appsec_kg.infrastructure.parsers.kev_parser import load_kev_feed
 from appsec_kg.infrastructure.parsers.pipeline_parser import parse_pipelines
 from appsec_kg.infrastructure.parsers.sarif_parser import parse_sarif
 from appsec_kg.infrastructure.parsers.scanner_sources_parser import parse_scanner_sources
+
+
+def _json_decodes_deep_nesting() -> bool:
+    """True where the json decoder handles 100 000 nested arrays without RecursionError.
+
+    CPython up to 3.13 raises RecursionError, which used to escape as a traceback. 3.14
+    decodes it, so the same document is simply valid JSON there.
+    """
+    try:
+        json.loads("[" * 100_000 + "]" * 100_000)
+    except RecursionError:
+        return False
+    return True
+
+
+DEEP_JSON_DECODES = _json_decodes_deep_nesting()
 
 NOW = datetime(2026, 4, 24, tzinfo=UTC)
 KW: dict[str, Any] = {"ingested_at": NOW, "source_path": "x"}
@@ -159,7 +176,8 @@ def test_missing_required_field_message_is_unchanged(tmp_path: Path) -> None:
         pytest.param(
             "deep_nesting",
             '{"nodes": ' + "[" * 100_000 + "]" * 100_000 + ', "edges": []}',
-            "not valid JSON",
+            # Python 3.14 decodes the nesting, so the shape check refuses it instead.
+            "nodes[0]" if DEEP_JSON_DECODES else "not valid JSON",
             id="deep_nesting",
         ),
         pytest.param(

@@ -300,6 +300,22 @@ def _with_unpaired_surrogate(case: Case) -> bytes:
     return _serialize("yaml", document).replace(_PLACEHOLDER.encode(), b'"\\ud800"')
 
 
+def _json_decodes_deep_nesting() -> bool:
+    """True where the json decoder handles 100 000 nested arrays without RecursionError.
+
+    CPython up to 3.13 raises RecursionError, which used to escape as a traceback. 3.14
+    decodes it, so the same document is simply valid JSON there.
+    """
+    try:
+        json.loads("[" * 100_000 + "]" * 100_000)
+    except RecursionError:
+        return False
+    return True
+
+
+DEEP_JSON_DECODES = _json_decodes_deep_nesting()
+
+
 _DOCUMENT_KINDS = (
     "nesting_past_the_recursion_limit",
     "integer_over_4300_digits",
@@ -339,6 +355,13 @@ ADVERSARIAL = [
 def test_adversarial_input_is_refused(case: Case, kind: str, workdir: Path) -> None:
     path = workdir / case.file_name
     path.write_bytes(_adversarial(case, kind))
+
+    if kind == "nesting_past_the_recursion_limit" and case.syntax == "json" and DEEP_JSON_DECODES:
+        # The document is valid JSON on this interpreter: a parser may accept it (the deep
+        # value sits under a key it ignores) or refuse it, but only with an AppSecKgError.
+        with contextlib.suppress(AppSecKgError):
+            case.parse(path)
+        return
 
     with pytest.raises(AppSecKgError):
         case.parse(path)
