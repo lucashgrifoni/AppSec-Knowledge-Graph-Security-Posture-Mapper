@@ -5,7 +5,7 @@
 #   - SAST          : Semgrep (hash-locked CLI), Snyk Code (opt-in, see below)
 #   - SCA           : Trivy (filesystem vuln), Snyk Open Source (opt-in),
 #                     Dependency Review (PR)
-#   - IaC / Pipeline: Trivy (misconfig), KICS (Checkmarx)
+#   - IaC / Pipeline: Trivy (misconfig), KICS (Checkmarx, container image v2.2.3)
 #   - Secrets       : Trivy (secret), Gitleaks (git history)
 #   - Workflow lint : actionlint
 #   - SBOM          : Trivy (CycloneDX), uploaded as a build artifact
@@ -317,16 +317,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # The official image, pinned by digest. Checkmarx/kics-github-action builds
+      # its own image from cgr.dev/chainguard/node:latest at run time, and that
+      # pull started failing with 403, which broke the job on every branch.
+      # KICS exits non-zero (50 for high) when a result meets --fail-on.
       - name: Scan IaC with KICS
-        uses: Checkmarx/kics-github-action@5452991e26981bafd49ea1b871c116e49b27fdb7 # v2.2.3
-        with:
-          path: "."
-          output_path: kics-results
-          output_formats: sarif
-          fail_on: medium,high,critical
-          enable_comments: false
-          enable_annotations: false
-          exclude_paths: ".git,node_modules,dist,build,coverage,.venv"
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/path" \
+            checkmarx/kics@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120 \
+            scan -p /path -o /path/kics-results \
+            --report-formats sarif \
+            --fail-on medium,high,critical \
+            --exclude-paths "/path/.git,/path/node_modules,/path/dist,/path/build,/path/coverage,/path/.venv" \
+            --no-progress --ci
 
       - name: Upload KICS SARIF
         if: always()
